@@ -1,0 +1,126 @@
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.database import Base, get_db
+from app.main import app
+
+
+@pytest.fixture
+def client(tmp_path):
+    database_path = tmp_path / "auth-test.db"
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{database_path}",
+        poolclass=NullPool,
+    )
+
+    async def create_schema() -> None:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+
+    asyncio.run(create_schema())
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override_get_db():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        asyncio.run(engine.dispose())
+
+
+def register_user(client: TestClient):
+    return client.post(
+        "/api/v1/auth/register",
+        json={"email": "emma@example.com", "password": "a-secure-password-123"},
+    )
+
+
+def test_registration_creates_user_and_session(client: TestClient) -> None:
+    response = register_user(client)
+
+    assert response.status_code == 201
+    assert response.json()["email"] == "emma@example.com"
+    assert "password_hash" not in response.json()
+
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie
+    assert "samesite=lax" in cookie
+
+
+def test_duplicate_registration_returns_conflict(client: TestClient) -> None:
+    first = register_user(client)
+    duplicate = client.post(
+        "/api/v1/auth/register",
+        json={"email": "EMMA@example.com", "password": "another-secure-password"},
+    )
+
+    assert first.status_code == 201
+    assert duplicate.status_code == 409
+
+
+def test_login_accepts_valid_credentials(client: TestClient) -> None:
+    register_user(client)
+    client.cookies.clear()
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "emma@example.com", "password": "a-secure-password-123"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "emma@example.com"
+    assert "gleo_session" in client.cookies
+
+
+@pytest.mark.parametrize(
+    ("email", "password"),
+    [
+        ("emma@example.com", "incorrect-password"),
+        ("unknown@example.com", "a-secure-password-123"),
+    ],
+)
+def test_login_rejects_invalid_credentials(
+    client: TestClient,
+    email: str,
+    password: str,
+) -> None:
+    register_user(client)
+    client.cookies.clear()
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": password},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password"
+
+
+def test_session_restoration_returns_authenticated_user(client: TestClient) -> None:
+    registration = register_user(client)
+    response = client.get("/api/v1/auth/me")
+
+    assert registration.status_code == 201
+    assert response.status_code == 200
+    assert response.json()["email"] == "emma@example.com"
+
+
+def test_logout_revokes_session_and_clears_cookie(client: TestClient) -> None:
+    register_user(client)
+
+    logout_response = client.post("/api/v1/auth/logout")
+    restored_session = client.get("/api/v1/auth/me")
+
+    assert logout_response.status_code == 204
+    assert restored_session.status_code == 401
+    assert "gleo_session" not in client.cookies
