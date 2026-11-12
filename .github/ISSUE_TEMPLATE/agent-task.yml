@@ -1,0 +1,78 @@
+name: Agent implementation task
+description: Create a scoped, reviewable task for an AI coding agent or human contributor.
+title: "[TASK] "
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Define one independently verifiable outcome. Assign one implementer and a separate reviewer where practical.
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: What observable outcome should this task deliver?
+      placeholder: Implement...
+    validations:
+      required: true
+  - type: input
+    id: implementer
+    attributes:
+      label: Implementer
+      description: One agent/tool or human responsible for the implementation.
+      placeholder: Codex / Cursor / human contributor
+    validations:
+      required: true
+  - type: input
+    id: reviewer
+    attributes:
+      label: Independent reviewer
+      description: A different agent/person who will inspect the completed diff.
+      placeholder: Claude Code / human reviewer
+    validations:
+      required: false
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Exact behavior, modules, and files expected to change.
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: Adjacent work that must not be included.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Use objective, testable conditions.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and contracts
+      description: Related issues, API/schema contracts, migrations, or decisions required first.
+    validations:
+      required: false
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: Exact tests, checks, and commands expected.
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks and safety boundaries
+      description: Security, data integrity, compatibility, and simulation-only considerations.
+    validations:
+      required: true
