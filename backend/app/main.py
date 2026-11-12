@@ -1,5 +1,5 @@
-import logging
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,8 +47,6 @@ async def health() -> dict[str, str]:
 
 @app.get("/health/ready", tags=["system"])
 async def readiness() -> dict[str, str]:
-    from app.database import engine
-
     async with engine.connect() as connection:
         await connection.execute(text("SELECT 1"))
     await app.state.redis.ping()
