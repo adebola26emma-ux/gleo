@@ -14,7 +14,7 @@ def upgrade() -> None:
         sa.Column("email", sa.String(length=320), nullable=False),
         sa.Column("password_hash", sa.String(length=255), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("email"))
+        )
     op.create_index("ix_users_email", "users", ["email"], unique=True)
     op.create_table("auth_sessions",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -22,7 +22,7 @@ def upgrade() -> None:
         sa.Column("token_hash", sa.String(length=64), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("token_hash"))
+        )
     op.create_index("ix_auth_sessions_user_id", "auth_sessions", ["user_id"])
     op.create_index("ix_auth_sessions_token_hash", "auth_sessions", ["token_hash"], unique=True)
     op.create_index("ix_auth_sessions_expires_at", "auth_sessions", ["expires_at"])
