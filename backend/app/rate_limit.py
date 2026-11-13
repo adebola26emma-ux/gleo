@@ -2,7 +2,8 @@ import hashlib
 import ipaddress
 import secrets
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Sequence
+from typing import cast
 
 from fastapi import HTTPException, Request, status
 from redis.asyncio import Redis
@@ -68,14 +69,17 @@ def _digest(value: str) -> str:
 
 async def check_limit(redis: Redis, key: str, limit: int) -> int | None:
     now_ms = int(time.time() * 1000)
-    result = await redis.eval(
-        _SLIDING_WINDOW_SCRIPT,
-        1,
-        key,
-        now_ms,
-        settings.auth_rate_limit_window_seconds * 1000,
-        limit,
-        secrets.token_hex(16),
+    result = await cast(
+        Awaitable[list[int]],
+        redis.eval(
+            _SLIDING_WINDOW_SCRIPT,
+            1,
+            key,
+            str(now_ms),
+            str(settings.auth_rate_limit_window_seconds * 1000),
+            str(limit),
+            secrets.token_hex(16),
+        ),
     )
     allowed, retry_after = int(result[0]), int(result[1])
     return None if allowed else max(1, retry_after)
