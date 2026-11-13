@@ -28,6 +28,7 @@ services:
   api:
     build: ./backend
     environment:
+      ENVIRONMENT: development
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gleo}:${POSTGRES_PASSWORD:-gleo_dev_only}@db:5432/${POSTGRES_DB:-gleo}
       REDIS_URL: redis://redis:6379/0
       ALLOWED_ORIGINS: http://localhost:5173

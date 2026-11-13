@@ -1,4 +1,6 @@
 import asyncio
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +9,27 @@ from sqlalchemy.pool import NullPool
 
 from app.database import Base, get_db
 from app.main import app
+
+
+class MemoryRedis:
+    def __init__(self):
+        self.events: dict[str, list[float]] = {}
+        self.lock = threading.Lock()
+
+    async def eval(self, script, key_count, key, now_ms, window_ms, limit, member):
+        now = int(now_ms)
+        with self.lock:
+            events = [score for score in self.events.get(key, []) if score > now - int(window_ms)]
+            if len(events) >= int(limit):
+                retry = max(1, int((events[0] + int(window_ms) - now + 999) / 1000))
+                self.events[key] = events
+                return [0, retry]
+            events.append(now)
+            self.events[key] = events
+            return [1, max(1, int(window_ms) // 1000)]
+
+    async def aclose(self):
+        return None
 
 
 @pytest.fixture
@@ -22,7 +45,6 @@ def client(tmp_path):
             await connection.run_sync(Base.metadata.create_all)
 
     asyncio.run(create_schema())
-
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def override_get_db():
@@ -32,6 +54,7 @@ def client(tmp_path):
     app.dependency_overrides[get_db] = override_get_db
     try:
         with TestClient(app) as test_client:
+            app.state.redis = MemoryRedis()
             yield test_client
     finally:
         app.dependency_overrides.clear()
@@ -55,6 +78,7 @@ def test_registration_creates_user_and_session(client: TestClient) -> None:
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
     assert "samesite=lax" in cookie
+    assert "secure" in cookie
 
 
 def test_duplicate_registration_returns_conflict(client: TestClient) -> None:
@@ -124,3 +148,42 @@ def test_logout_revokes_session_and_clears_cookie(client: TestClient) -> None:
     assert logout_response.status_code == 204
     assert restored_session.status_code == 401
     assert "gleo_session" not in client.cookies
+
+
+@pytest.mark.asyncio
+async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
+    from app import auth
+
+    active = 0
+    maximum = 0
+    lock = threading.Lock()
+    original = auth.password_hash.hash
+
+    def slow_hash(password: str) -> str:
+        nonlocal active, maximum
+        with lock:
+            active += 1
+            maximum = max(maximum, active)
+        time.sleep(0.04)
+        result = original(password)
+        with lock:
+            active -= 1
+        return result
+
+    monkeypatch.setattr(auth.password_hash, "hash", slow_hash)
+    heartbeat = 0
+    running = True
+
+    async def beat():
+        nonlocal heartbeat
+        while running:
+            heartbeat += 1
+            await asyncio.sleep(0.005)
+
+    beat_task = asyncio.create_task(beat())
+    await asyncio.gather(*(auth.hash_password(f"password-{i}") for i in range(6)))
+    running = False
+    await beat_task
+
+    assert maximum <= auth.settings.password_hash_concurrency
+    assert heartbeat >= 2
