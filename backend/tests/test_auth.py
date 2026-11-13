@@ -19,7 +19,11 @@ class MemoryRedis:
     async def eval(self, script, key_count, key, now_ms, window_ms, limit, member):
         now = int(now_ms)
         with self.lock:
-            events = [score for score in self.events.get(key, []) if score > now - int(window_ms)]
+            events = [
+                score
+                for score in self.events.get(key, [])
+                if score > now - int(window_ms)
+            ]
             if len(events) >= int(limit):
                 retry = max(1, int((events[0] + int(window_ms) - now + 999) / 1000))
                 self.events[key] = events
@@ -151,6 +155,16 @@ def test_logout_revokes_session_and_clears_cookie(client: TestClient) -> None:
 
 
 @pytest.mark.asyncio
+async def test_argon2_hashes_and_verifies_passwords():
+    from app import auth
+
+    encoded = await auth.hash_password("correct-horse-battery")
+    assert encoded.startswith("$argon2id$")
+    assert await auth.verify_password("correct-horse-battery", encoded)
+    assert not await auth.verify_password("incorrect-password", encoded)
+
+
+@pytest.mark.asyncio
 async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
     from app import auth
 
@@ -171,13 +185,13 @@ async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
         return result
 
     monkeypatch.setattr(auth.password_hash, "hash", slow_hash)
-    heartbeat = 0
+    heartbeat_times = []
     running = True
+    loop = asyncio.get_running_loop()
 
     async def beat():
-        nonlocal heartbeat
         while running:
-            heartbeat += 1
+            heartbeat_times.append(loop.time())
             await asyncio.sleep(0.005)
 
     beat_task = asyncio.create_task(beat())
@@ -185,5 +199,17 @@ async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
     running = False
     await beat_task
 
+    intervals_ms = [
+        (later - earlier) * 1000
+        for earlier, later in zip(heartbeat_times, heartbeat_times[1:])
+    ]
+    max_interval_ms = max(intervals_ms, default=0.0)
+    print(
+        "ARGON2_EVENT_LOOP_BENCHMARK "
+        f"heartbeat_ticks={len(heartbeat_times)} "
+        f"max_heartbeat_interval_ms={max_interval_ms:.2f} "
+        f"max_concurrent_hashes={maximum}"
+    )
+
     assert maximum <= auth.settings.password_hash_concurrency
-    assert heartbeat >= 2
+    assert max_interval_ms < 100

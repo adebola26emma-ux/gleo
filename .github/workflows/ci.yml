@@ -63,7 +63,7 @@ jobs:
       - run: mypy app
       - run: alembic upgrade head
       - run: alembic check
-      - run: pytest
+      - run: pytest -s
       - run: docker compose -f ../docker-compose.yml config --quiet
       - run: docker build -t gleo-backend:ci .
   frontend:
