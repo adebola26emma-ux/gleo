@@ -112,6 +112,8 @@ async def register(
             detail="Email already registered",
         )
 
+    # Release the read transaction before the comparatively expensive password hash.
+    await db.rollback()
     token = secrets.token_urlsafe(32)
     user = User(email=email, password_hash=await hash_password(payload.password))
     try:
