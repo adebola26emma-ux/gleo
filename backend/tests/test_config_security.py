@@ -13,6 +13,12 @@ def test_development_can_explicitly_disable_secure_cookie():
     assert settings.cookie_secure is False
 
 
+def test_insecure_cookie_requires_explicit_development_environment(monkeypatch):
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, cookie_secure=False)
+
+
 def test_production_rejects_insecure_cookie():
     with pytest.raises(ValidationError):
         Settings(

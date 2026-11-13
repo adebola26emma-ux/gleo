@@ -1,5 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -65,3 +66,62 @@ async def test_twenty_concurrent_duplicate_registrations_are_conflicts(monkeypat
         assert all_sessions == 1
         await session.delete(users[0])
         await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_eight_concurrent_failed_logins_keep_event_loop_responsive():
+    email = f"login-benchmark-{uuid4()}@example.com"
+    async with app.router.lifespan_context(app):
+        async with SessionLocal() as session:
+            user = User(
+                email=email,
+                password_hash=await auth.hash_password("correct-password-for-benchmark"),
+            )
+            session.add(user)
+            await session.commit()
+            user_id = user.id
+
+        loop = asyncio.get_running_loop()
+        heartbeat_times = []
+        running = True
+
+        async def heartbeat():
+            while running:
+                heartbeat_times.append(loop.time())
+                await asyncio.sleep(0.005)
+
+        async def failed_login():
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
+            ) as client:
+                return await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": email, "password": "incorrect-password"},
+                )
+
+        heartbeat_task = asyncio.create_task(heartbeat())
+        try:
+            responses = await asyncio.gather(*(failed_login() for _ in range(8)))
+        finally:
+            running = False
+            await heartbeat_task
+            async with SessionLocal() as session:
+                stored_user = await session.get(User, user_id)
+                if stored_user is not None:
+                    await session.delete(stored_user)
+                    await session.commit()
+
+        intervals_ms = [
+            (later - earlier) * 1000
+            for earlier, later in zip(heartbeat_times, heartbeat_times[1:], strict=False)
+        ]
+        max_interval_ms = max(intervals_ms, default=0.0)
+        assert all(response.status_code == 401 for response in responses)
+        print(
+            "CONCURRENT_LOGIN_EVENT_LOOP_BENCHMARK "
+            f"requests={len(responses)} "
+            f"heartbeat_ticks={len(heartbeat_times)} "
+            f"max_heartbeat_interval_ms={max_interval_ms:.2f}"
+        )
+        assert max_interval_ms < 100

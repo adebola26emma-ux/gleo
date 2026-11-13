@@ -31,9 +31,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_configuration(self) -> "Settings":
+        if not self.cookie_secure and (
+            self.environment.lower() != "development"
+            or "environment" not in self.model_fields_set
+        ):
+            raise ValueError("COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development")
         if self.environment.lower() != "development":
-            if not self.cookie_secure:
-                raise ValueError("COOKIE_SECURE must be true outside development")
             if not self.cors_origins or "*" in self.cors_origins:
                 raise ValueError("Non-development environments require explicit CORS origins")
             parsed = urlsplit(self.database_url)
