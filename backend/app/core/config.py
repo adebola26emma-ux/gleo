@@ -32,8 +32,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_security_configuration(self) -> "Settings":
         if not self.cookie_secure and (
-            self.environment.lower() != "development"
-            or "environment" not in self.model_fields_set
+            self.environment.lower() != "development" or "environment" not in self.model_fields_set
         ):
             raise ValueError(
                 "COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development"
