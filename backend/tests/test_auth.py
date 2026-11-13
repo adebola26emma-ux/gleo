@@ -19,11 +19,7 @@ class MemoryRedis:
     async def eval(self, script, key_count, key, now_ms, window_ms, limit, member):
         now = int(now_ms)
         with self.lock:
-            events = [
-                score
-                for score in self.events.get(key, [])
-                if score > now - int(window_ms)
-            ]
+            events = [score for score in self.events.get(key, []) if score > now - int(window_ms)]
             if len(events) >= int(limit):
                 retry = max(1, int((events[0] + int(window_ms) - now + 999) / 1000))
                 self.events[key] = events
