@@ -53,7 +53,7 @@ def client(tmp_path):
 
     app.dependency_overrides[get_db] = override_get_db
     try:
-        with TestClient(app) as test_client:
+        with TestClient(app, base_url="https://testserver") as test_client:
             app.state.redis = MemoryRedis()
             yield test_client
     finally:
