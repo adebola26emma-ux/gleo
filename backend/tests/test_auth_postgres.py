@@ -42,30 +42,32 @@ async def test_twenty_concurrent_duplicate_registrations_are_conflicts(monkeypat
         responses = await asyncio.gather(*(register_once() for _ in range(20)))
         statuses = [response.status_code for response in responses]
 
-    assert statuses.count(201) == 1
-    assert statuses.count(409) == 19
-    assert 500 not in statuses
+        assert statuses.count(201) == 1
+        assert statuses.count(409) == 19
+        assert 500 not in statuses
 
-    async with SessionLocal() as session:
-        users = list((await session.scalars(select(User).where(User.email == email))).all())
-        assert len(users) == 1
-        sessions = list(
-            (
-                await session.scalars(
-                    select(AuthSession).where(
-                        AuthSession.user_id == users[0].id,
-                        AuthSession.expires_at > datetime.now(UTC),
+        async with SessionLocal() as session:
+            users = list((await session.scalars(select(User).where(User.email == email))).all())
+            assert len(users) == 1
+            sessions = list(
+                (
+                    await session.scalars(
+                        select(AuthSession).where(
+                            AuthSession.user_id == users[0].id,
+                            AuthSession.expires_at > datetime.now(UTC),
+                        )
                     )
-                )
-            ).all()
-        )
-        assert len(sessions) == 1
-        all_sessions = await session.scalar(
-            select(func.count()).select_from(AuthSession).where(AuthSession.user_id == users[0].id)
-        )
-        assert all_sessions == 1
-        await session.delete(users[0])
-        await session.commit()
+                ).all()
+            )
+            assert len(sessions) == 1
+            all_sessions = await session.scalar(
+                select(func.count())
+                .select_from(AuthSession)
+                .where(AuthSession.user_id == users[0].id)
+            )
+            assert all_sessions == 1
+            await session.delete(users[0])
+            await session.commit()
 
 
 @pytest.mark.asyncio
