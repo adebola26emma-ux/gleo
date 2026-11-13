@@ -47,10 +47,14 @@ app.add_middleware(
 @app.middleware("http")
 async def authentication_ip_rate_limit(request: Request, call_next):
     route = request.url.path
-    if route in {
-        f"{settings.api_v1_prefix}/auth/login",
-        f"{settings.api_v1_prefix}/auth/register",
-    } and request.method == "POST":
+    if (
+        route
+        in {
+            f"{settings.api_v1_prefix}/auth/login",
+            f"{settings.api_v1_prefix}/auth/register",
+        }
+        and request.method == "POST"
+    ):
         action = "login" if route.endswith("/login") else "register"
         try:
             retry_after = await check_limit(

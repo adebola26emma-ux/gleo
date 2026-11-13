@@ -31,16 +31,20 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_configuration(self) -> "Settings":
-        if self.environment.lower() not in {"development", "test"}:
+        if self.environment.lower() != "development":
             if not self.cookie_secure:
                 raise ValueError("COOKIE_SECURE must be true outside development")
             if not self.cors_origins or "*" in self.cors_origins:
-                raise ValueError("Production requires explicit CORS origins")
+                raise ValueError("Non-development environments require explicit CORS origins")
             parsed = urlsplit(self.database_url)
             if not parsed.password or parsed.password.lower() in {
-                "gleo", "password", "changeme", "change_me_locally", "default"
+                "gleo",
+                "password",
+                "changeme",
+                "change_me_locally",
+                "default",
             }:
-                raise ValueError("Production DATABASE_URL must use a non-placeholder password")
+                raise ValueError("DATABASE_URL must use a non-placeholder password")
         if self.auth_rate_limit_window_seconds < 1:
             raise ValueError("Authentication rate-limit window must be positive")
         for value in (

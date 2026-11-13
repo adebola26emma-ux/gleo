@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
 import secrets
+import threading
+import weakref
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -19,7 +21,20 @@ from app.schemas import LoginRequest, RegisterRequest, UserResponse
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 password_hash = PasswordHash.recommended()
-_password_semaphore = asyncio.Semaphore(settings.password_hash_concurrency)
+_password_semaphores: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, asyncio.Semaphore
+] = weakref.WeakKeyDictionary()
+_password_semaphores_lock = threading.Lock()
+
+
+def _password_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    with _password_semaphores_lock:
+        semaphore = _password_semaphores.get(loop)
+        if semaphore is None:
+            semaphore = asyncio.Semaphore(settings.password_hash_concurrency)
+            _password_semaphores[loop] = semaphore
+        return semaphore
 
 
 def hash_token(token: str) -> str:
@@ -27,12 +42,12 @@ def hash_token(token: str) -> str:
 
 
 async def hash_password(password: str) -> str:
-    async with _password_semaphore:
+    async with _password_semaphore():
         return await run_in_threadpool(password_hash.hash, password)
 
 
 async def verify_password(password: str, encoded_hash: str) -> bool:
-    async with _password_semaphore:
+    async with _password_semaphore():
         return await run_in_threadpool(password_hash.verify, password, encoded_hash)
 
 
@@ -48,9 +63,7 @@ def set_session_cookie(response: Response, token: str) -> None:
     )
 
 
-async def current_user(
-    request: Request, db: Annotated[AsyncSession, Depends(get_db)]
-) -> User:
+async def current_user(request: Request, db: Annotated[AsyncSession, Depends(get_db)]) -> User:
     token = request.cookies.get(settings.session_cookie_name)
     if not token:
         raise HTTPException(
@@ -108,8 +121,7 @@ async def register(
             AuthSession(
                 user_id=user.id,
                 token_hash=hash_token(token),
-                expires_at=datetime.now(UTC)
-                + timedelta(hours=settings.session_ttl_hours),
+                expires_at=datetime.now(UTC) + timedelta(hours=settings.session_ttl_hours),
             )
         )
         await db.commit()
@@ -149,8 +161,7 @@ async def login(
         AuthSession(
             user_id=user.id,
             token_hash=hash_token(token),
-            expires_at=datetime.now(UTC)
-            + timedelta(hours=settings.session_ttl_hours),
+            expires_at=datetime.now(UTC) + timedelta(hours=settings.session_ttl_hours),
         )
     )
     await db.commit()

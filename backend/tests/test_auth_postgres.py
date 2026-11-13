@@ -18,6 +18,7 @@ async def test_twenty_concurrent_duplicate_registrations_are_conflicts(monkeypat
     email = f"race-{datetime.now(UTC).timestamp()}@example.com"
 
     async with app.router.lifespan_context(app):
+
         async def register_once():
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),
@@ -50,9 +51,7 @@ async def test_twenty_concurrent_duplicate_registrations_are_conflicts(monkeypat
         )
         assert len(sessions) == 1
         all_sessions = await session.scalar(
-            select(func.count()).select_from(AuthSession).where(
-                AuthSession.user_id == users[0].id
-            )
+            select(func.count()).select_from(AuthSession).where(AuthSession.user_id == users[0].id)
         )
         assert all_sessions == 1
         await session.delete(users[0])

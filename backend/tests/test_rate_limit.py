@@ -40,16 +40,18 @@ async def test_redis_limit_expires_and_resets(monkeypatch):
 
 
 def make_request(client_host: str, headers: list[tuple[bytes, bytes]]) -> Request:
-    return Request({
-        "type": "http",
-        "method": "POST",
-        "path": "/api/v1/auth/login",
-        "headers": headers,
-        "client": (client_host, 1234),
-        "server": ("test", 80),
-        "scheme": "http",
-        "query_string": b"",
-    })
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/auth/login",
+            "headers": headers,
+            "client": (client_host, 1234),
+            "server": ("test", 80),
+            "scheme": "http",
+            "query_string": b"",
+        }
+    )
 
 
 def test_forwarded_ip_is_ignored_without_trusted_proxy(monkeypatch):
