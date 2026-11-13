@@ -35,7 +35,9 @@ class Settings(BaseSettings):
             self.environment.lower() != "development"
             or "environment" not in self.model_fields_set
         ):
-            raise ValueError("COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development")
+            raise ValueError(
+                "COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development"
+            )
         if self.environment.lower() != "development":
             if not self.cors_origins or "*" in self.cors_origins:
                 raise ValueError("Non-development environments require explicit CORS origins")
