@@ -5,6 +5,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 
+from app import auth
 from app.core.config import settings
 from app.database import SessionLocal
 from app.main import app
@@ -16,6 +17,14 @@ async def test_twenty_concurrent_duplicate_registrations_are_conflicts(monkeypat
     monkeypatch.setattr(settings, "auth_register_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_register_email_limit", 100)
     email = f"race-{datetime.now(UTC).timestamp()}@example.com"
+    barrier = asyncio.Barrier(20)
+    original_hash = auth.hash_password
+
+    async def synchronized_hash(password: str) -> str:
+        await barrier.wait()
+        return await original_hash(password)
+
+    monkeypatch.setattr(auth, "hash_password", synchronized_hash)
 
     async with app.router.lifespan_context(app):
 

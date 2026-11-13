@@ -120,6 +120,24 @@ def test_registration_ip_limit_returns_429(monkeypatch):
     assert int(second.headers["retry-after"]) >= 1
 
 
+def test_registration_email_limit_returns_429(monkeypatch):
+    monkeypatch.setattr(settings, "auth_register_ip_limit", 100)
+    monkeypatch.setattr(settings, "auth_register_email_limit", 1)
+    email = f"register-limit-{uuid4()}@example.com"
+    with TestClient(app, client=("198.51.100.46", 1000)) as client:
+        first = client.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": "secure-password-123"},
+        )
+        second = client.post(
+            "/api/v1/auth/register",
+            json={"email": email.upper(), "password": "secure-password-123"},
+        )
+    assert first.status_code == 201
+    assert second.status_code == 429
+    assert int(second.headers["retry-after"]) >= 1
+
+
 def test_malformed_auth_body_still_consumes_ip_limit(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
     with TestClient(app, client=("198.51.100.44", 1000)) as client:

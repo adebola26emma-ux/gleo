@@ -201,7 +201,7 @@ async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
 
     intervals_ms = [
         (later - earlier) * 1000
-        for earlier, later in zip(heartbeat_times, heartbeat_times[1:])
+        for earlier, later in zip(heartbeat_times, heartbeat_times[1:], strict=False)
     ]
     max_interval_ms = max(intervals_ms, default=0.0)
     print(
