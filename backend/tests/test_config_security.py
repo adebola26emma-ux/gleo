@@ -244,3 +244,13 @@ def test_secret_validation_errors_do_not_disclose_secret(field, secret):
             **production_kwargs(**overrides),
         )
     assert secret not in str(error.value)
+
+
+@pytest.mark.parametrize("redis_url", ["http://redis:6379/0", "redis://:password@/0"])
+def test_invalid_redis_url_fails_startup_validation(redis_url):
+    with pytest.raises(ValidationError, match="valid redis"):
+        Settings(
+            _env_file=None,
+            environment="development",
+            **settings_kwargs(redis_url=redis_url),
+        )
