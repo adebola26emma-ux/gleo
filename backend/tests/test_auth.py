@@ -2,11 +2,13 @@ import asyncio
 import threading
 import time
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core.config import settings
 from app.database import Base, get_db
 from app.main import app
 
@@ -128,6 +130,33 @@ def test_login_rejects_invalid_credentials(
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid email or password"
+
+
+@pytest.mark.asyncio
+async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
+    monkeypatch.setattr(settings, "auth_login_email_limit", 1)
+    email = "lockout-resistance@example.com"
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "a-secure-password-123"},
+    )
+    assert registered.status_code == 201
+    client.cookies.clear()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, client=("198.51.100.77", 1000)),
+        base_url="https://testserver",
+    ) as attacker:
+        failed = await attacker.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "incorrect-password"},
+        )
+    assert failed.status_code == 401
+    legitimate = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "a-secure-password-123"},
+    )
+    assert legitimate.status_code == 200
 
 
 def test_session_restoration_returns_authenticated_user(client: TestClient) -> None:
