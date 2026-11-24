@@ -1,7 +1,7 @@
+from collections import Counter
 import ipaddress
 import math
 import re
-from collections import Counter
 from functools import lru_cache
 from urllib.parse import unquote, urlsplit
 
