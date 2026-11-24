@@ -89,8 +89,9 @@ def test_ipv6_addresses_in_same_64_share_rate_limit_identity():
     outside = client_ip(make_request("2001:db8:abcd:13::1", []))
     assert first == "2001:db8:abcd:12::/64"
     assert second == first
+    assert rate_limit_key("login", "ip", first) == rate_limit_key("login", "ip", second)
     assert outside == "2001:db8:abcd:13::/64"
-    assert outside != first
+    assert rate_limit_key("login", "ip", outside) != rate_limit_key("login", "ip", first)
 
 
 def test_ipv4_addresses_keep_individual_identity():
