@@ -128,4 +128,5 @@ async def test_eight_concurrent_failed_logins_keep_event_loop_responsive():
             f"heartbeat_ticks={len(heartbeat_times)} "
             f"max_heartbeat_interval_ms={max_interval_ms:.2f}"
         )
-        assert len(heartbeat_times) >= max(3, int(elapsed_ms / 250))\n    assert max_interval_ms < max(500.0, elapsed_ms * 0.8)
+        assert len(heartbeat_times) >= max(3, int(elapsed_ms / 250))
+        assert max_interval_ms < max(500.0, elapsed_ms * 0.8)
