@@ -211,8 +211,16 @@ def test_redis_failure_response_has_cors_for_allowed_origin():
             headers={"Origin": "http://localhost:5173"},
             json={"email": "cors-503@example.com", "password": "wrong-password"},
         )
+        rejected_origin = client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "https://attacker.example"},
+            json={"email": "cors-503-invalid-origin@example.com", "password": "wrong-password"},
+        )
     assert response.status_code == 503
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "access-control-allow-credentials" in response.headers
+    assert rejected_origin.status_code == 503
+    assert "access-control-allow-origin" not in rejected_origin.headers
 
 
 def test_redis_failure_fails_closed():
