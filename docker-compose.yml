@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-gleo}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gleo_dev_only}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,10 +17,13 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-gleo_redis_dev_only}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-gleo_redis_dev_only}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$REDIS_PASSWORD redis-cli ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -30,7 +33,8 @@ services:
     environment:
       ENVIRONMENT: development
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gleo}:${POSTGRES_PASSWORD:-gleo_dev_only}@db:5432/${POSTGRES_DB:-gleo}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD:-gleo_redis_dev_only}@redis:6379/0
+      RATE_LIMIT_HMAC_SECRET: ${RATE_LIMIT_HMAC_SECRET:-gleo_dev_hmac_secret_only_change_me_32_chars}
       ALLOWED_ORIGINS: http://localhost:5173
       COOKIE_SECURE: "false"
     ports:
