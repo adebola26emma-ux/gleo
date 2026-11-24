@@ -67,7 +67,6 @@ class Settings(BaseSettings):
     trusted_proxy_cidrs: str = ""
     auth_rate_limit_window_seconds: int = 900
     auth_login_ip_limit: int = 30
-    auth_login_email_limit: int = 10
     auth_login_pair_limit: int = 5
     auth_login_account_delay_threshold: int = 8
     auth_login_account_delay_base_ms: int = 100
