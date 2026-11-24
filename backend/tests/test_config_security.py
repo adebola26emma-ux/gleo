@@ -220,3 +220,25 @@ def test_database_password_is_not_exposed_in_validation_error():
             ),
         )
     assert password not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("field", "secret"),
+    [
+        ("redis_url", "gleo_redis_dev_only"),
+        ("rate_limit_hmac_secret", "gleo_ci_hmac_secret_change_me_32_chars_minimum"),
+    ],
+)
+def test_secret_validation_errors_do_not_disclose_secret(field, secret):
+    overrides = {}
+    if field == "redis_url":
+        overrides[field] = f"redis://:{secret}@redis:6379/0"
+    else:
+        overrides[field] = secret
+    with pytest.raises(ValidationError) as error:
+        Settings(
+            _env_file=None,
+            environment="production",
+            **production_kwargs(**overrides),
+        )
+    assert secret not in str(error.value)
