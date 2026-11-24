@@ -345,6 +345,25 @@ async def test_distributed_login_attempts_trigger_account_wide_progressive_delay
     assert app.state.redis.counters[pressure_key] == 3
 
 
+def test_pair_budget_redis_failure_fails_closed(client: TestClient):
+    class PairFailureRedis:
+        async def eval(self, script, key_count, *args):
+            if "PAIR_FAILURE_RESERVATION" in script:
+                raise ConnectionError("redis unavailable")
+            return [1, 900]
+
+        async def aclose(self):
+            return None
+
+    app.state.redis = PairFailureRedis()
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "redis-pair-failure@example.com", "password": "incorrect-password"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication service temporarily unavailable"
+
+
 def test_session_restoration_returns_authenticated_user(client: TestClient) -> None:
     registration = register_user(client)
     response = client.get("/api/v1/auth/me")
