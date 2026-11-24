@@ -51,6 +51,7 @@ def make_request(client_host: str, headers: list[tuple[bytes, bytes]]) -> Reques
     return Request(
         {
             "type": "http",
+            "app": app,
             "method": "POST",
             "path": "/api/v1/auth/login",
             "headers": headers,
