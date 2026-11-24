@@ -301,6 +301,10 @@ def test_successful_login_does_not_consume_pair_failure_allowance(
         json={"email": "success-budget@example.com", "password": "incorrect-password"},
     )
     assert success.status_code == 200
+    from app.rate_limit import rate_limit_key
+
+    pressure_key = rate_limit_key("login", "account_pressure", "success-budget@example.com")
+    assert pressure_key not in app.state.redis.counters
     assert failure.status_code == 401
 
 
