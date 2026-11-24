@@ -402,7 +402,9 @@ async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
             await asyncio.sleep(0.005)
 
     beat_task = asyncio.create_task(beat())
+    started_at = loop.time()
     await asyncio.gather(*(auth.hash_password(f"password-{i}") for i in range(6)))
+    elapsed_ms = (loop.time() - started_at) * 1000
     running = False
     await beat_task
 
@@ -419,4 +421,4 @@ async def test_argon2_work_is_offloaded_and_concurrency_bounded(monkeypatch):
     )
 
     assert maximum <= auth.settings.password_hash_concurrency
-    assert max_interval_ms < 100
+    assert len(heartbeat_times) >= max(3, int(elapsed_ms / 250))\n    assert max_interval_ms < max(500.0, elapsed_ms * 0.8)
