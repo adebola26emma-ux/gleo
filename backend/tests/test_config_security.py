@@ -89,9 +89,7 @@ def test_production_like_environments_reject_weak_database_passwords(password):
         Settings(
             _env_file=None,
             environment="production",
-            **production_kwargs(
-                database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo"
-            ),
+            **production_kwargs(database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo"),
         )
 
 
@@ -129,14 +127,8 @@ def test_development_and_test_may_use_designated_test_credentials(environment):
     "redis_password", ["", "gleo_redis_dev_only", "change_me_locally", "password"]
 )
 @pytest.mark.parametrize("environment", ["production", "staging", "prod", "live"])
-def test_production_like_environments_reject_public_redis_credentials(
-    environment, redis_password
-):
-    redis_url = (
-        "redis://redis:6379/0"
-        if not redis_password
-        else f"redis://:{redis_password}@redis:6379/0"
-    )
+def test_production_like_environments_reject_public_redis_credentials(environment, redis_password):
+    redis_url = "redis://redis:6379/0" if not redis_password else f"redis://:{redis_password}@redis:6379/0"
     with pytest.raises(ValidationError, match="authenticated password"):
         Settings(
             _env_file=None,
