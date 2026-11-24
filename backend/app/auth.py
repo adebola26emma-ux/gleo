@@ -16,7 +16,13 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.database import get_db
 from app.models import AuthSession, User
-from app.rate_limit import (\n    account_abuse_delay,\n    enforce_email_limit,\n    release_login_pair,\n    reserve_login_pair,\n    reset_account_abuse,\n)
+from app.rate_limit import (
+    account_abuse_delay,
+    enforce_email_limit,
+    release_login_pair,
+    reserve_login_pair,
+    reset_account_abuse,
+)
 from app.schemas import LoginRequest, RegisterRequest, UserResponse
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
