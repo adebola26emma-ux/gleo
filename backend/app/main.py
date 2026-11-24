@@ -35,13 +35,6 @@ app = FastAPI(
     description="Read-only market intelligence and paper-trading simulation. No live transactions.",
     lifespan=lifespan,
 )
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Request-ID"],
-)
 
 
 @app.middleware("http")
@@ -75,6 +68,17 @@ async def authentication_ip_rate_limit(request: Request, call_next):
                 headers={"Retry-After": str(retry_after)},
             )
     return await call_next(request)
+
+
+# CORS is registered last so it wraps rate-limit and Redis-error responses too.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Request-ID"],
+    expose_headers=["Retry-After"],
+)
 
 
 @app.get("/health", tags=["system"])
