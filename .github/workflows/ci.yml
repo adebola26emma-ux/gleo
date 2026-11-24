@@ -68,6 +68,19 @@ jobs:
       - run: pytest -s  # Repeat against the same PostgreSQL and Redis services to verify isolation.
       - run: docker compose -f ../docker-compose.yml config --quiet
       - run: docker build -t gleo-backend:ci .
+      - name: Verify Compose PostgreSQL and authenticated Redis connectivity
+        run: |
+          docker compose -f ../docker-compose.yml up -d --build --wait --wait-timeout 120 db redis api
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health/ready; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f ../docker-compose.yml logs api db redis
+          exit 1
+      - if: always()
+        run: docker compose -f ../docker-compose.yml down --volumes
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
