@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 
 from app.core.config import settings
 from app.main import app
-from app.rate_limit import _digest, check_limit, client_ip, rate_limit_key
+from app.rate_limit import (\n    _digest,\n    account_abuse_delay,\n    check_limit,\n    client_ip,\n    rate_limit_key,\n    reserve_login_pair,\n    reset_account_abuse,\n)
 
 
 @pytest.mark.asyncio
@@ -67,6 +67,71 @@ def test_forwarded_ip_is_used_only_behind_configured_proxy(monkeypatch):
         [(b"x-forwarded-for", b"198.51.100.20, 10.0.0.4")],
     )
     assert client_ip(request) == "198.51.100.20"
+
+
+def test_ipv6_addresses_in_same_64_share_rate_limit_identity():
+    first = client_ip(make_request("2001:db8:abcd:12::1", []))
+    second = client_ip(make_request("2001:db8:abcd:12::beef", []))
+    outside = client_ip(make_request("2001:db8:abcd:13::1", []))
+    assert first == "2001:db8:abcd:12::/64"
+    assert second == first
+    assert outside == "2001:db8:abcd:13::/64"
+    assert outside != first
+
+
+def test_ipv4_addresses_keep_individual_identity():
+    assert client_ip(make_request("198.51.100.10", [])) == "198.51.100.10"
+    assert client_ip(make_request("198.51.100.11", [])) == "198.51.100.11"
+
+
+def test_forwarded_ipv6_addresses_are_aggregated_after_trusted_proxy_resolution(monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8")
+    request = make_request(
+        "10.0.0.5",
+        [(b"x-forwarded-for", b"2001:db8:abcd:12::1, 10.0.0.4")],
+    )
+    assert client_ip(request) == "2001:db8:abcd:12::/64"
+
+
+@pytest.mark.asyncio
+async def test_redis_pair_failure_reservations_are_atomic(monkeypatch):
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 4)
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    request = make_request("198.51.100.90", [])
+    request.app.state.redis = redis
+    email = f"atomic-pair-{uuid4()}@example.com"
+    try:
+        results = await asyncio.gather(
+            *(reserve_login_pair(request, email) for _ in range(20)),
+            return_exceptions=True,
+        )
+        allowed = [result for result in results if isinstance(result, tuple)]
+        blocked = [result for result in results if isinstance(result, Exception)]
+        assert len(allowed) == 4
+        assert len(blocked) == 16
+        assert all(getattr(result, "status_code", None) == 429 for result in blocked)
+        await redis.delete(allowed[0][0])
+    finally:
+        await redis.aclose()
+
+
+@pytest.mark.asyncio
+async def test_account_abuse_delay_escalates_and_success_can_reset_it(monkeypatch):
+    monkeypatch.setattr(settings, "auth_login_account_delay_threshold", 2)
+    monkeypatch.setattr(settings, "auth_login_account_delay_base_ms", 5)
+    monkeypatch.setattr(settings, "auth_login_account_delay_max_ms", 20)
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    request = make_request("198.51.100.91", [])
+    request.app.state.redis = redis
+    email = f"account-delay-{uuid4()}@example.com"
+    try:
+        delays = [await account_abuse_delay(request, email) for _ in range(5)]
+        assert delays == [0, 0, 5, 10, 20]
+        await reset_account_abuse(request, email)
+        assert await account_abuse_delay(request, email) == 0
+    finally:
+        await redis.delete(rate_limit_key("login", "account_pressure", email))
+        await redis.aclose()
 
 
 def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
