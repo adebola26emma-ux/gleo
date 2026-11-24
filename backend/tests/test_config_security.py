@@ -128,7 +128,9 @@ def test_development_and_test_may_use_designated_test_credentials(environment):
 )
 @pytest.mark.parametrize("environment", ["production", "staging", "prod", "live"])
 def test_production_like_environments_reject_public_redis_credentials(environment, redis_password):
-    redis_url = "redis://redis:6379/0" if not redis_password else f"redis://:{redis_password}@redis:6379/0"
+    redis_url = (
+        "redis://redis:6379/0" if not redis_password else f"redis://:{redis_password}@redis:6379/0"
+    )
     with pytest.raises(ValidationError, match="authenticated password"):
         Settings(
             _env_file=None,
@@ -209,9 +211,7 @@ def test_database_password_is_not_exposed_in_validation_error():
         Settings(
             _env_file=None,
             environment="production",
-            **production_kwargs(
-                database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo"
-            ),
+            **production_kwargs(database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo"),
         )
     assert password not in str(error.value)
 
