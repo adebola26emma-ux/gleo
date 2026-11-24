@@ -249,9 +249,7 @@ async def test_exhausted_pair_budget_prevents_additional_argon2_verification(
 
 
 @pytest.mark.asyncio
-async def test_exhausted_ip_budget_prevents_argon2_verification(
-    client: TestClient, monkeypatch
-):
+async def test_exhausted_ip_budget_prevents_argon2_verification(client: TestClient, monkeypatch):
     from app import auth
 
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
@@ -284,9 +282,7 @@ async def test_exhausted_ip_budget_prevents_argon2_verification(
     assert len(calls) == 1
 
 
-def test_successful_login_does_not_consume_pair_failure_allowance(
-    client: TestClient, monkeypatch
-):
+def test_successful_login_does_not_consume_pair_failure_allowance(client: TestClient, monkeypatch):
     monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
     registered = client.post(
         "/api/v1/auth/register",
