@@ -109,7 +109,7 @@ async def register(
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
-    email = str(payload.email).strip().lower()
+    email = str(payload.email).strip().casefold()
     await enforce_email_limit(request, email, "register")
     existing = await db.scalar(select(User).where(User.email == email))
     if existing:
