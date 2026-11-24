@@ -19,11 +19,17 @@ def settings_kwargs(**overrides):
 
 def test_secure_cookie_is_default(monkeypatch):
     monkeypatch.delenv("COOKIE_SECURE", raising=False)
-    assert Settings(_env_file=None, environment="development", **settings_kwargs()).cookie_secure is True
+    settings = Settings(_env_file=None, environment="development", **settings_kwargs())
+    assert settings.cookie_secure is True
 
 
 def test_development_can_explicitly_disable_secure_cookie():
-    settings = Settings(_env_file=None, environment="development", cookie_secure=False, **settings_kwargs())
+    settings = Settings(
+        _env_file=None,
+        environment="development",
+        cookie_secure=False,
+        **settings_kwargs(),
+    )
     assert settings.cookie_secure is False
 
 
@@ -86,15 +92,30 @@ def test_non_development_requires_redis_password():
 @pytest.mark.parametrize("cidrs", ["not-a-cidr", "10.0.0.0/99", "10.0.0.1/24,invalid"])
 def test_invalid_trusted_proxy_cidrs_fail_validation(cidrs):
     with pytest.raises(ValidationError, match="TRUSTED_PROXY_CIDRS"):
-        Settings(_env_file=None, environment="development", trusted_proxy_cidrs=cidrs, **settings_kwargs())
+        Settings(
+            _env_file=None,
+            environment="development",
+            trusted_proxy_cidrs=cidrs,
+            **settings_kwargs(),
+        )
 
 
 @pytest.mark.parametrize("ttl", [0, -1])
 def test_session_ttl_must_be_at_least_one_hour(ttl):
     with pytest.raises(ValidationError, match="SESSION_TTL_HOURS"):
-        Settings(_env_file=None, environment="development", session_ttl_hours=ttl, **settings_kwargs())
+        Settings(
+            _env_file=None,
+            environment="development",
+            session_ttl_hours=ttl,
+            **settings_kwargs(),
+        )
 
 
 def test_valid_trusted_proxy_cidrs_are_accepted():
-    settings = Settings(_env_file=None, environment="development", trusted_proxy_cidrs="10.0.0.0/8, 2001:db8::/32", **settings_kwargs())
+    settings = Settings(
+        _env_file=None,
+        environment="development",
+        trusted_proxy_cidrs="10.0.0.0/8, 2001:db8::/32",
+        **settings_kwargs(),
+    )
     assert settings.trusted_proxy_cidrs == "10.0.0.0/8, 2001:db8::/32"
