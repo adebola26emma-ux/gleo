@@ -145,7 +145,6 @@ async def test_account_abuse_delay_escalates_and_success_can_reset_it(monkeypatc
 
 def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
-    monkeypatch.setattr(settings, "auth_login_email_limit", 100)
     with TestClient(app, client=(f"fd00::{uuid4().hex}", 1000)) as client:
         first = client.post(
             "/api/v1/auth/login",
