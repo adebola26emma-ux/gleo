@@ -167,7 +167,6 @@ class Settings(BaseSettings):
             raise ValueError("Authentication rate-limit window must be positive")
         for limit_value in (
             self.auth_login_ip_limit,
-            self.auth_login_email_limit,
             self.auth_login_pair_limit,
             self.auth_login_account_delay_threshold,
             self.auth_login_account_delay_base_ms,
