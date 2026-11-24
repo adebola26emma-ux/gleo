@@ -81,8 +81,9 @@ jobs:
       - run: docker build -t gleo-backend:ci .
       - name: Verify Compose PostgreSQL and authenticated Redis connectivity
         run: |
-          POSTGRES_HOST_PORT=15432 REDIS_HOST_PORT=16379 docker compose -f ../docker-compose.yml up -d --build --wait --wait-timeout 120 db redis api
+          POSTGRES_HOST_PORT=15432 REDIS_HOST_PORT=16379 docker compose -f ../docker-compose.yml up -d --build --wait --wait-timeout 180 db redis api web
           docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG'
+          docker compose -f ../docker-compose.yml exec -T web node -e 'const dns=require("node:dns").promises;(async()=>{for(const host of ["db","redis"]){try{await dns.lookup(host);throw new Error(host+" unexpectedly resolves from web")}catch(error){if(error.code!=="ENOTFOUND"&&error.code!=="EAI_AGAIN")throw error}}const response=await fetch("http://api:8000/health/ready");if(!response.ok)throw new Error("web cannot reach API readiness endpoint")})().catch(error=>{console.error(error);process.exit(1)})'
           if docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH=incorrect-password redis-cli ping | grep -qx PONG'; then
             echo "Redis health/authentication probe unexpectedly accepted an incorrect password"
             exit 1
