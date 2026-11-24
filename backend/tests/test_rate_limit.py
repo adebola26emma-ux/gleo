@@ -47,6 +47,11 @@ async def test_redis_limit_expires_and_resets(monkeypatch):
         await redis.aclose()
 
 
+def unique_ipv6_address() -> str:
+    value = uuid4().hex
+    return f"fd00:{value[:4]}:{value[4:8]}:{value[8:12]}::{value[12:16]}"
+
+
 def make_request(client_host: str, headers: list[tuple[bytes, bytes]]) -> Request:
     return Request(
         {
@@ -145,7 +150,7 @@ async def test_account_abuse_delay_escalates_and_success_can_reset_it(monkeypatc
 
 def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         first = client.post(
             "/api/v1/auth/login",
             json={"email": "first@example.com", "password": "wrong-password"},
@@ -162,7 +167,7 @@ def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
 def test_email_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         email = f"same-{uuid4()}@example.com"
         first = client.post(
             "/api/v1/auth/login",
@@ -180,7 +185,7 @@ def test_email_limit_returns_429(monkeypatch):
 def test_registration_ip_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_register_ip_limit", 1)
     monkeypatch.setattr(settings, "auth_register_email_limit", 100)
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         first = client.post(
             "/api/v1/auth/register",
             json={"email": f"one-{uuid4()}@example.com", "password": "secure-password-123"},
@@ -198,7 +203,7 @@ def test_registration_email_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_register_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_register_email_limit", 1)
     email = f"register-limit-{uuid4()}@example.com"
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         first = client.post(
             "/api/v1/auth/register",
             json={"email": email, "password": "secure-password-123"},
@@ -214,7 +219,7 @@ def test_registration_email_limit_returns_429(monkeypatch):
 
 def test_malformed_auth_body_still_consumes_ip_limit(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         malformed = client.post("/api/v1/auth/login", json={"password": "x"})
         blocked = client.post(
             "/api/v1/auth/login",
@@ -235,7 +240,7 @@ def test_identity_digest_uses_the_configured_hmac_secret():
 
 def test_auth_rate_limit_response_has_cors_and_exposes_retry_after(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         client.post(
             "/api/v1/auth/login",
             headers={"Origin": "http://localhost:5173"},
@@ -254,7 +259,7 @@ def test_auth_rate_limit_response_has_cors_and_exposes_retry_after(monkeypatch):
 
 def test_rate_limit_response_does_not_reflect_untrusted_origin(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         client.post(
             "/api/v1/auth/login",
             headers={"Origin": "https://attacker.example"},
@@ -277,7 +282,7 @@ def test_redis_failure_response_has_cors_for_allowed_origin():
         async def aclose(self):
             return None
 
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         app.state.redis = BrokenRedis()
         response = client.post(
             "/api/v1/auth/login",
@@ -304,7 +309,7 @@ def test_redis_failure_fails_closed():
         async def aclose(self):
             return None
 
-    with TestClient(app, client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::{uuid4().hex[12:16]}", 1000)) as client:
+    with TestClient(app, client=(unique_ipv6_address(), 1000)) as client:
         app.state.redis = BrokenRedis()
         response = client.post(
             "/api/v1/auth/login",
