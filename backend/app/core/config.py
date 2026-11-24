@@ -128,6 +128,7 @@ class Settings(BaseSettings):
                 "password",
                 "changeme",
                 "secret",
+                "gleo_dev_only_gleo_dev_only",
             }
             if (
                 len(database_password) < 16
