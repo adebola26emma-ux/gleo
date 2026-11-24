@@ -125,7 +125,7 @@ def test_development_and_test_may_use_designated_test_credentials(environment):
     assert settings.environment == environment
 
 
-@pytest.mark.parametrize("redis_password", ["", "gleo_redis_dev_only", "change_me_locally", "password"])
+@pytest.mark.parametrize(\n    "redis_password", ["", "gleo_redis_dev_only", "change_me_locally", "password"]\n)
 @pytest.mark.parametrize("environment", ["production", "staging", "prod", "live"])
 def test_production_like_environments_reject_public_redis_credentials(
     environment, redis_password
