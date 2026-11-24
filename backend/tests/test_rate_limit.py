@@ -157,7 +157,7 @@ def test_identity_digest_uses_the_configured_hmac_secret():
     identity = "victim@example.com"
     assert _digest(identity) != hashlib.sha256(identity.encode("utf-8")).hexdigest()
     key = rate_limit_key("login", "email", identity)
-    assert key.startswith("gleo:auth-rate:login:email_ip:")
+    assert key.startswith("gleo:auth-rate:login:email:")
 
 
 def test_auth_rate_limit_response_has_cors_and_exposes_retry_after(monkeypatch):
