@@ -295,16 +295,17 @@ def test_successful_login_does_not_consume_pair_failure_allowance(client: TestCl
         "/api/v1/auth/login",
         json={"email": "success-budget@example.com", "password": "a-secure-password-123"},
     )
+    from app.rate_limit import rate_limit_key
+
+    pressure_key = rate_limit_key("login", "account_pressure", "success-budget@example.com")
+    assert pressure_key not in app.state.redis.counters
+
     client.cookies.clear()
     failure = client.post(
         "/api/v1/auth/login",
         json={"email": "success-budget@example.com", "password": "incorrect-password"},
     )
     assert success.status_code == 200
-    from app.rate_limit import rate_limit_key
-
-    pressure_key = rate_limit_key("login", "account_pressure", "success-budget@example.com")
-    assert pressure_key not in app.state.redis.counters
     assert failure.status_code == 401
 
 
