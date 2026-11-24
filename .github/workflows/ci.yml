@@ -43,6 +43,7 @@ jobs:
       ENVIRONMENT: test
       DATABASE_URL: postgresql+asyncpg://gleo:gleo_test_password@localhost:5432/gleo_test
       REDIS_URL: redis://localhost:6379/0
+      RATE_LIMIT_HMAC_SECRET: gleo_ci_hmac_secret_change_me_32_chars_minimum
       ALLOWED_ORIGINS: http://localhost:5173
       COOKIE_SECURE: "true"
       AUTH_LOGIN_IP_LIMIT: 100
