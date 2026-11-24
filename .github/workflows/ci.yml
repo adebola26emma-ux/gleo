@@ -87,6 +87,10 @@ jobs:
             echo "Redis health/authentication probe unexpectedly accepted an incorrect password"
             exit 1
           fi
+          if docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH= redis-cli ping | grep -qx PONG'; then
+            echo "Redis health/authentication probe unexpectedly accepted a missing password"
+            exit 1
+          fi
           python - <<'PY'
           import json
           import subprocess
