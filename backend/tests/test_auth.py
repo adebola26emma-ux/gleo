@@ -102,7 +102,11 @@ def client(tmp_path):
 
     app.dependency_overrides[get_db] = override_get_db
     try:
-        with TestClient(\n            app,\n            base_url="https://testserver",\n            client=(f"198.51.100.{uuid4().int % 250 + 1}", 1000),\n        ) as test_client:
+        with TestClient(
+            app,
+            base_url="https://testserver",
+            client=(f"198.51.100.{uuid4().int % 250 + 1}", 1000),
+        ) as test_client:
             app.state.redis = MemoryRedis()
             yield test_client
     finally:
