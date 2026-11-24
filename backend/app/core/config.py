@@ -106,7 +106,7 @@ class Settings(BaseSettings):
                 if not cidr_value:
                     continue
                 network = ipaddress.ip_network(cidr_value, strict=False)
-                if network.prefixlen == 0 and network.is_unspecified:
+                if network.prefixlen == 0 and network.network_address.is_unspecified:
                     raise ValueError("unrestricted network")
         except ValueError as exc:
             raise ValueError(
