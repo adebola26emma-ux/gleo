@@ -42,7 +42,9 @@ class Settings(BaseSettings):
             environment != "development"
             or "environment" not in self.model_fields_set
         ):
-            raise ValueError("COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development")
+            raise ValueError(
+                "COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development"
+            )
         if self.session_ttl_hours < 1:
             raise ValueError("SESSION_TTL_HOURS must be at least 1")
         try:
