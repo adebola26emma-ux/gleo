@@ -18,7 +18,7 @@ async def test_twenty_concurrent_duplicate_registrations_are_conflicts(monkeypat
     monkeypatch.setattr(settings, "auth_register_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_register_email_limit", 100)
     email = f"race-{datetime.now(UTC).timestamp()}@example.com"
-    client_address = f"198.51.100.{uuid4().int % 250 + 1}"
+    client_address = f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::1"
     barrier = asyncio.Barrier(20)
     original_hash = auth.hash_password
 
@@ -76,7 +76,7 @@ async def test_eight_concurrent_failed_logins_keep_event_loop_responsive(monkeyp
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_login_pair_limit", 100)
     email = f"login-benchmark-{uuid4()}@example.com"
-    client_address = f"198.51.100.{uuid4().int % 250 + 1}"
+    client_address = f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::1"
     async with app.router.lifespan_context(app):
         async with SessionLocal() as session:
             user = User(
