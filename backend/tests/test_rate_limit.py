@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 
 from app.core.config import settings
 from app.main import app
-from app.rate_limit import check_limit, client_ip
+from app.rate_limit import _digest, check_limit, client_ip, rate_limit_key
 
 
 @pytest.mark.asyncio
@@ -72,7 +72,7 @@ def test_forwarded_ip_is_used_only_behind_configured_proxy(monkeypatch):
 def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
     monkeypatch.setattr(settings, "auth_login_email_limit", 100)
-    with TestClient(app, client=("198.51.100.41", 1000)) as client:
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         first = client.post(
             "/api/v1/auth/login",
             json={"email": "first@example.com", "password": "wrong-password"},
@@ -89,7 +89,7 @@ def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
 def test_email_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_login_email_limit", 1)
-    with TestClient(app, client=("198.51.100.42", 1000)) as client:
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         first = client.post(
             "/api/v1/auth/login",
             json={"email": "same@example.com", "password": "wrong-password"},
@@ -106,10 +106,10 @@ def test_email_limit_returns_429(monkeypatch):
 def test_registration_ip_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_register_ip_limit", 1)
     monkeypatch.setattr(settings, "auth_register_email_limit", 100)
-    with TestClient(app, client=("198.51.100.43", 1000)) as client:
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         first = client.post(
             "/api/v1/auth/register",
-            json={"email": "one@example.com", "password": "secure-password-123"},
+            json={"email": f"one-{uuid4()}@example.com", "password": "secure-password-123"},
         )
         second = client.post(
             "/api/v1/auth/register",
@@ -124,7 +124,7 @@ def test_registration_email_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_register_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_register_email_limit", 1)
     email = f"register-limit-{uuid4()}@example.com"
-    with TestClient(app, client=("198.51.100.46", 1000)) as client:
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         first = client.post(
             "/api/v1/auth/register",
             json={"email": email, "password": "secure-password-123"},
@@ -140,7 +140,7 @@ def test_registration_email_limit_returns_429(monkeypatch):
 
 def test_malformed_auth_body_still_consumes_ip_limit(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
-    with TestClient(app, client=("198.51.100.44", 1000)) as client:
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         malformed = client.post("/api/v1/auth/login", json={"password": "x"})
         blocked = client.post(
             "/api/v1/auth/login",
@@ -148,6 +148,46 @@ def test_malformed_auth_body_still_consumes_ip_limit(monkeypatch):
         )
     assert malformed.status_code == 422
     assert blocked.status_code == 429
+
+
+def test_identity_digest_uses_the_configured_hmac_secret():
+    import hashlib
+    identity = "victim@example.com"
+    assert _digest(identity) != hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    assert rate_limit_key("login", "email_ip", identity).startswith("gleo:auth-rate:login:email_ip:")
+
+
+def test_auth_rate_limit_response_has_cors_and_exposes_retry_after(monkeypatch):
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
+        client.post("/api/v1/auth/login", headers={"Origin": "http://localhost:5173"}, json={"email": "cors-one@example.com", "password": "wrong-password"})
+        limited = client.post("/api/v1/auth/login", headers={"Origin": "http://localhost:5173"}, json={"email": "cors-two@example.com", "password": "wrong-password"})
+    assert limited.status_code == 429
+    assert limited.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "retry-after" in limited.headers["access-control-expose-headers"].lower()
+    assert int(limited.headers["retry-after"]) >= 1
+
+
+def test_rate_limit_response_does_not_reflect_untrusted_origin(monkeypatch):
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
+        client.post("/api/v1/auth/login", headers={"Origin": "https://attacker.example"}, json={"email": "cors-bad-one@example.com", "password": "wrong-password"})
+        limited = client.post("/api/v1/auth/login", headers={"Origin": "https://attacker.example"}, json={"email": "cors-bad-two@example.com", "password": "wrong-password"})
+    assert limited.status_code == 429
+    assert "access-control-allow-origin" not in limited.headers
+
+
+def test_redis_failure_response_has_cors_for_allowed_origin():
+    class BrokenRedis:
+        async def eval(self, *args, **kwargs):
+            raise ConnectionError("redis unavailable")
+        async def aclose(self):
+            return None
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
+        app.state.redis = BrokenRedis()
+        response = client.post("/api/v1/auth/login", headers={"Origin": "http://localhost:5173"}, json={"email": "cors-503@example.com", "password": "wrong-password"})
+    assert response.status_code == 503
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
 
 
 def test_redis_failure_fails_closed():
@@ -158,7 +198,7 @@ def test_redis_failure_fails_closed():
         async def aclose(self):
             return None
 
-    with TestClient(app, client=("198.51.100.45", 1000)) as client:
+    with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         app.state.redis = BrokenRedis()
         response = client.post(
             "/api/v1/auth/login",
