@@ -94,7 +94,7 @@ def test_non_development_requires_redis_password():
     with pytest.raises(ValidationError, match="REDIS_URL"):
         Settings(
             _env_file=None,
-            environment="test",
+            environment="production",
             database_url="postgresql+asyncpg://gleo:production-database-password@db:5432/gleo",
             redis_url="redis://redis:6379/0",
             rate_limit_hmac_secret=HMAC_SECRET,
