@@ -105,7 +105,7 @@ def client(tmp_path):
         with TestClient(
             app,
             base_url="https://testserver",
-            client=(f"198.51.100.{uuid4().int % 250 + 1}", 1000),
+            client=(f"fd00:{uuid4().hex[:4]}:{uuid4().hex[4:8]}:{uuid4().hex[8:12]}::1", 1000),
         ) as test_client:
             app.state.redis = MemoryRedis()
             yield test_client
