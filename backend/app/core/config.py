@@ -8,7 +8,6 @@ from urllib.parse import unquote, urlsplit
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 _DEVELOPMENT_ENVIRONMENTS = {"development", "test"}
 _KNOWN_REDIS_SECRETS = {
     "gleo_redis_dev_only",
