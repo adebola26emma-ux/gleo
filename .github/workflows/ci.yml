@@ -65,6 +65,7 @@ jobs:
       - run: alembic upgrade head
       - run: alembic check
       - run: pytest -s
+      - run: pytest -s  # Repeat against the same PostgreSQL and Redis services to verify isolation.
       - run: docker compose -f ../docker-compose.yml config --quiet
       - run: docker build -t gleo-backend:ci .
   frontend:
