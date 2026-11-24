@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.database import get_db
 from app.models import AuthSession, User
-from app.rate_limit import enforce_email_limit
+from app.rate_limit import (\n    account_abuse_delay,\n    enforce_email_limit,\n    release_login_pair,\n    reserve_login_pair,\n    reset_account_abuse,\n)
 from app.schemas import LoginRequest, RegisterRequest, UserResponse
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -149,16 +149,30 @@ async def login(
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
-    email = str(payload.email).strip().lower()
+    email = str(payload.email).strip().casefold()
+
+    # The IP budget is enforced by middleware before body parsing. Reserve a
+    # normalized email/IP failure slot before database work or Argon2.
+    reservation = await reserve_login_pair(request, email)
+
+    # A cross-IP account pressure counter adds a bounded, escalating delay.
+    # It never creates a hard account lockout; a valid login clears the pressure.
+    delay_ms = await account_abuse_delay(request, email)
+    if delay_ms:
+        await asyncio.sleep(delay_ms / 1000)
+
     user = await db.scalar(select(User).where(User.email == email))
     if user is None or not await verify_password(payload.password, user.password_hash):
-        # Only failed authentication attempts consume the global email budget.
-        # A correct password is never blocked by someone else's guesses.
-        await enforce_email_limit(request, email, "login")
+        # Failed reservations remain until the sliding window expires.
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
+
+    # Success releases the provisional slot, so successful authentication
+    # never consumes the pair's failed-attempt allowance.
+    await release_login_pair(request, reservation)
+    await reset_account_abuse(request, email)
 
     token = secrets.token_urlsafe(32)
     db.add(
