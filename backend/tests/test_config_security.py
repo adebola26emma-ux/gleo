@@ -63,8 +63,7 @@ def test_unset_environment_cannot_bypass_wildcard_cors(monkeypatch):
     with pytest.raises(ValidationError, match="Wildcard CORS"):
         Settings(
             _env_file=None,
-            allowed_origins="*",
-            **production_kwargs(),
+            **production_kwargs(allowed_origins="*"),
         )
 
 
