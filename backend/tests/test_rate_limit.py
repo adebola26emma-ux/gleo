@@ -162,7 +162,7 @@ def test_auth_ip_limit_returns_429_and_retry_after(monkeypatch):
 
 def test_email_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
-    monkeypatch.setattr(settings, "auth_login_email_limit", 1)
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
     with TestClient(app, client=(f"fd00::{uuid4().hex}", 1000)) as client:
         email = f"same-{uuid4()}@example.com"
         first = client.post(
