@@ -189,9 +189,7 @@ async def reserve_login_pair(request: Request, email: str) -> tuple[str, str]:
 async def release_login_pair(request: Request, reservation: tuple[str, str]) -> None:
     key, member = reservation
     try:
-        await request.app.state.redis.eval(
-            _RELEASE_PAIR_RESERVATION_SCRIPT, 1, key, member
-        )
+        await request.app.state.redis.eval(_RELEASE_PAIR_RESERVATION_SCRIPT, 1, key, member)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
