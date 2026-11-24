@@ -119,3 +119,16 @@ def test_valid_trusted_proxy_cidrs_are_accepted():
         **settings_kwargs(),
     )
     assert settings.trusted_proxy_cidrs == "10.0.0.0/8, 2001:db8::/32"
+
+def test_database_password_is_not_exposed_in_validation_error():
+    password = "gleo_dev_only"
+    with pytest.raises(ValidationError) as error:
+        Settings(
+            _env_file=None,
+            environment="production",
+            database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo",
+            redis_url="redis://:production-redis-password@redis:6379/0",
+            rate_limit_hmac_secret=HMAC_SECRET,
+            allowed_origins="https://app.example.com",
+        )
+    assert password not in str(error.value)
