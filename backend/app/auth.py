@@ -151,7 +151,9 @@ async def login(
 ) -> User:
     email = str(payload.email).strip().lower()
     user = await db.scalar(select(User).where(User.email == email))
-    password_valid = user is not None and await verify_password(payload.password, user.password_hash)
+    password_valid = user is not None and await verify_password(
+        payload.password, user.password_hash
+    )
     if not password_valid:
         # Only failed authentication attempts consume the global email budget.
         # A correct password is never blocked by someone else's guesses.
