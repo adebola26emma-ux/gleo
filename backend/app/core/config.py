@@ -41,8 +41,7 @@ class Settings(BaseSettings):
         if not self.cors_origins and environment != "development":
             raise ValueError("Non-development environments require explicit CORS origins")
         if not self.cookie_secure and (
-            environment != "development"
-            or "environment" not in self.model_fields_set
+            environment != "development" or "environment" not in self.model_fields_set
         ):
             raise ValueError(
                 "COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development"
@@ -61,8 +60,14 @@ class Settings(BaseSettings):
         if environment != "development":
             database_password = unquote(urlsplit(self.database_url).password or "")
             weak_passwords = {
-                "gleo_dev_only", "gleo", "change_me_locally", "postgres",
-                "admin", "password", "changeme", "secret",
+                "gleo_dev_only",
+                "gleo",
+                "change_me_locally",
+                "postgres",
+                "admin",
+                "password",
+                "changeme",
+                "secret",
             }
             if len(database_password) < 16 or database_password.casefold() in weak_passwords:
                 raise ValueError(
