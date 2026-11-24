@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 
-HMAC_SECRET = "A7kQ2mV9xR4pL8tN3cF6hJ1sD5bG0wY7uP2zK9eX"
+HMAC_SECRET = "A7kQ2mV9xR4pL8tN3cF6hJ1sD5bG0wY7uP2zK9eXabc"
 REDIS_SECRET = "R3d1sK8vQ2mX9pL4tN7cF5hJ"
 DATABASE_SECRET = "D8bqR4xP9mL2sV7k"
 
