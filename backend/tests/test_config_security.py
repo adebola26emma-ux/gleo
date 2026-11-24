@@ -3,7 +3,9 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 
-HMAC_SECRET = "test-only-hmac-secret-that-is-at-least-32-characters"
+HMAC_SECRET = "A7kQ2mV9xR4pL8tN3cF6hJ1sD5bG0wY7uP2zK9eX"
+REDIS_SECRET = "R3d1sK8vQ2mX9pL4tN7cF5hJ"
+DATABASE_SECRET = "D8bqR4xP9mL2sV7k"
 
 
 def settings_kwargs(**overrides):
@@ -12,6 +14,17 @@ def settings_kwargs(**overrides):
         "redis_url": "redis://:development-only-redis-password@localhost:6379/0",
         "rate_limit_hmac_secret": HMAC_SECRET,
         "allowed_origins": "http://localhost:5173",
+    }
+    values.update(overrides)
+    return values
+
+
+def production_kwargs(**overrides):
+    values = {
+        "database_url": f"postgresql+asyncpg://gleo:{DATABASE_SECRET}@db:5432/gleo",
+        "redis_url": f"redis://:{REDIS_SECRET}@redis:6379/0",
+        "rate_limit_hmac_secret": HMAC_SECRET,
+        "allowed_origins": "https://app.example.com",
     }
     values.update(overrides)
     return values
@@ -35,11 +48,11 @@ def test_development_can_explicitly_disable_secure_cookie():
 
 def test_unset_environment_defaults_to_production_and_rejects_weak_database_password(monkeypatch):
     monkeypatch.delenv("ENVIRONMENT", raising=False)
-    with pytest.raises(ValidationError, match="strong password"):
+    with pytest.raises(ValidationError, match="unpredictable password"):
         Settings(
             _env_file=None,
             database_url="postgresql+asyncpg://gleo:gleo_dev_only@db:5432/gleo",
-            redis_url="redis://:production-redis-password@redis:6379/0",
+            redis_url=f"redis://:{REDIS_SECRET}@redis:6379/0",
             rate_limit_hmac_secret=HMAC_SECRET,
             allowed_origins="https://app.example.com",
         )
@@ -51,9 +64,7 @@ def test_unset_environment_cannot_bypass_wildcard_cors(monkeypatch):
         Settings(
             _env_file=None,
             allowed_origins="*",
-            database_url="postgresql+asyncpg://gleo:production-database-password@db:5432/gleo",
-            redis_url="redis://:production-redis-password@redis:6379/0",
-            rate_limit_hmac_secret=HMAC_SECRET,
+            **production_kwargs(),
         )
 
 
@@ -69,17 +80,18 @@ def test_unset_environment_cannot_bypass_wildcard_cors(monkeypatch):
         "changeme",
         "secret",
         "short",
+        "aaaaaaaaaaaaaaaaaaaa",
+        "gleo_dev_only_gleo_dev_only",
     ],
 )
-def test_non_development_rejects_weak_database_passwords(password):
-    with pytest.raises(ValidationError, match="strong password"):
+def test_production_like_environments_reject_weak_database_passwords(password):
+    with pytest.raises(ValidationError, match="unpredictable password"):
         Settings(
             _env_file=None,
             environment="production",
-            database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo",
-            redis_url="redis://:production-redis-password@redis:6379/0",
-            rate_limit_hmac_secret=HMAC_SECRET,
-            allowed_origins="https://app.example.com",
+            **production_kwargs(
+                database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo"
+            ),
         )
 
 
@@ -90,15 +102,67 @@ def test_wildcard_cors_is_rejected_even_in_development():
         Settings(_env_file=None, environment="development", allowed_origins="*", **values)
 
 
-def test_non_development_requires_redis_password():
-    with pytest.raises(ValidationError, match="REDIS_URL"):
+@pytest.mark.parametrize("environment", ["production", "staging", "prod", "live"])
+def test_all_production_like_environment_names_require_secure_secrets(environment):
+    settings = Settings(
+        _env_file=None,
+        environment=environment,
+        **production_kwargs(),
+    )
+    assert settings.environment == environment
+
+
+@pytest.mark.parametrize("environment", ["development", "test"])
+def test_development_and_test_may_use_designated_test_credentials(environment):
+    settings = Settings(
+        _env_file=None,
+        environment=environment,
+        database_url="postgresql+asyncpg://gleo:change_me_locally@db:5432/gleo",
+        redis_url="redis://redis:6379/0",
+        rate_limit_hmac_secret="gleo_ci_hmac_secret_change_me_32_chars_minimum",
+        allowed_origins="http://localhost:5173",
+    )
+    assert settings.environment == environment
+
+
+@pytest.mark.parametrize("redis_password", ["", "gleo_redis_dev_only", "change_me_locally", "password"])
+@pytest.mark.parametrize("environment", ["production", "staging", "prod", "live"])
+def test_production_like_environments_reject_public_redis_credentials(
+    environment, redis_password
+):
+    redis_url = (
+        "redis://redis:6379/0"
+        if not redis_password
+        else f"redis://:{redis_password}@redis:6379/0"
+    )
+    with pytest.raises(ValidationError, match="authenticated password"):
         Settings(
             _env_file=None,
-            environment="production",
-            database_url="postgresql+asyncpg://gleo:production-database-password@db:5432/gleo",
-            redis_url="redis://redis:6379/0",
-            rate_limit_hmac_secret=HMAC_SECRET,
-            allowed_origins="http://localhost:5173",
+            environment=environment,
+            **production_kwargs(redis_url=redis_url),
+        )
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "gleo_dev_hmac_secret_only_change_me_32_chars",
+        "gleo_ci_hmac_secret_change_me_32_chars_minimum",
+        "test-only-hmac-secret-that-is-at-least-32-characters",
+        "a" * 43,
+        "Abc123" * 8,
+        "short",
+    ],
+)
+@pytest.mark.parametrize("environment", ["production", "staging", "prod", "live"])
+def test_production_like_environments_reject_public_or_low_entropy_hmac_secrets(
+    environment, secret
+):
+    with pytest.raises(ValidationError, match="high-entropy"):
+        Settings(
+            _env_file=None,
+            environment=environment,
+            **production_kwargs(rate_limit_hmac_secret=secret),
         )
 
 
@@ -109,6 +173,17 @@ def test_invalid_trusted_proxy_cidrs_fail_validation(cidrs):
             _env_file=None,
             environment="development",
             trusted_proxy_cidrs=cidrs,
+            **settings_kwargs(),
+        )
+
+
+@pytest.mark.parametrize("cidr", ["0.0.0.0/0", "::/0"])
+def test_unrestricted_trusted_proxy_ranges_are_rejected(cidr):
+    with pytest.raises(ValidationError, match="restricted CIDR"):
+        Settings(
+            _env_file=None,
+            environment="development",
+            trusted_proxy_cidrs=cidr,
             **settings_kwargs(),
         )
 
@@ -140,9 +215,8 @@ def test_database_password_is_not_exposed_in_validation_error():
         Settings(
             _env_file=None,
             environment="production",
-            database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo",
-            redis_url="redis://:production-redis-password@redis:6379/0",
-            rate_limit_hmac_secret=HMAC_SECRET,
-            allowed_origins="https://app.example.com",
+            **production_kwargs(
+                database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo"
+            ),
         )
     assert password not in str(error.value)
