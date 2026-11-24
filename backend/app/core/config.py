@@ -44,7 +44,7 @@ def _looks_predictable(value: str) -> bool:
     normalized = value.casefold()
     if len(set(normalized)) < 8:
         return True
-    if re.fullmatch(r"(.)\\1{7,}", normalized):
+    if re.fullmatch(r"(.)\1{7,}", normalized):
         return True
     if len(normalized) >= 16 and normalized[:8] * (len(normalized) // 8) == normalized:
         return True
