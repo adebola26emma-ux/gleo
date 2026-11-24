@@ -2,7 +2,7 @@ import ipaddress
 from functools import lru_cache
 from urllib.parse import unquote, urlsplit
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,9 +10,11 @@ class Settings(BaseSettings):
     app_name: str = "Gleo API"
     environment: str = "production"
     api_v1_prefix: str = "/api/v1"
-    database_url: str = "postgresql+asyncpg://gleo:gleo@localhost:5432/gleo"
-    redis_url: str = "redis://localhost:6379/0"
-    rate_limit_hmac_secret: str = ""
+    database_url: str = Field(
+        default="postgresql+asyncpg://gleo:gleo@localhost:5432/gleo", repr=False
+    )
+    redis_url: str = Field(default="redis://localhost:6379/0", repr=False)
+    rate_limit_hmac_secret: str = Field(default="", repr=False)
     session_cookie_name: str = "gleo_session"
     session_ttl_hours: int = 24
     cookie_secure: bool = True
