@@ -133,6 +133,7 @@ def test_valid_trusted_proxy_cidrs_are_accepted():
     )
     assert settings.trusted_proxy_cidrs == "10.0.0.0/8, 2001:db8::/32"
 
+
 def test_database_password_is_not_exposed_in_validation_error():
     password = "gleo_dev_only"
     with pytest.raises(ValidationError) as error:
