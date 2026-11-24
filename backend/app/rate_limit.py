@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import ipaddress
 import secrets
 import time
@@ -64,7 +65,7 @@ def client_ip(request: Request) -> str:
 
 
 def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return hmac.new(settings.rate_limit_hmac_secret.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 async def check_limit(redis: Redis, key: str, limit: int) -> int | None:
@@ -94,7 +95,7 @@ async def enforce_email_limit(request: Request, email: str, action: str) -> None
     try:
         retry_after = await check_limit(
             request.app.state.redis,
-            rate_limit_key(action, "email", email.strip().lower()),
+            rate_limit_key(action, "email_ip", f"{email.strip().lower()}|{client_ip(request)}"),
             limit,
         )
     except Exception as exc:
