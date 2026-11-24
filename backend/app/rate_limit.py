@@ -95,7 +95,7 @@ async def enforce_email_limit(request: Request, email: str, action: str) -> None
     try:
         retry_after = await check_limit(
             request.app.state.redis,
-            rate_limit_key(action, "email_ip", f"{email.strip().lower()}|{client_ip(request)}"),
+            rate_limit_key(action, "email", email.strip().lower()),
             limit,
         )
     except Exception as exc:
