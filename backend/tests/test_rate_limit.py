@@ -90,13 +90,14 @@ def test_email_limit_returns_429(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_login_email_limit", 1)
     with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
+        email = f"same-{uuid4()}@example.com"
         first = client.post(
             "/api/v1/auth/login",
-            json={"email": "same@example.com", "password": "wrong-password"},
+            json={"email": email, "password": "wrong-password"},
         )
         second = client.post(
             "/api/v1/auth/login",
-            json={"email": "SAME@example.com", "password": "wrong-password"},
+            json={"email": email.upper(), "password": "wrong-password"},
         )
     assert first.status_code == 401
     assert second.status_code == 429
@@ -155,7 +156,7 @@ def test_identity_digest_uses_the_configured_hmac_secret():
 
     identity = "victim@example.com"
     assert _digest(identity) != hashlib.sha256(identity.encode("utf-8")).hexdigest()
-    key = rate_limit_key("login", "email_ip", identity)
+    key = rate_limit_key("login", "email", identity)
     assert key.startswith("gleo:auth-rate:login:email_ip:")
 
 
