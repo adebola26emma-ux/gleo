@@ -49,10 +49,10 @@ class Settings(BaseSettings):
         if self.session_ttl_hours < 1:
             raise ValueError("SESSION_TTL_HOURS must be at least 1")
         try:
-            for value in self.trusted_proxy_cidrs.split(","):
-                value = value.strip()
-                if value:
-                    ipaddress.ip_network(value, strict=False)
+            for cidr_value in self.trusted_proxy_cidrs.split(","):
+                cidr_value = cidr_value.strip()
+                if cidr_value:
+                    ipaddress.ip_network(cidr_value, strict=False)
         except ValueError as exc:
             raise ValueError("TRUSTED_PROXY_CIDRS must contain valid CIDR entries") from exc
         if len(self.rate_limit_hmac_secret) < 32:
@@ -79,14 +79,14 @@ class Settings(BaseSettings):
                     raise ValueError("REDIS_URL must include a password of at least 16 characters")
         if self.auth_rate_limit_window_seconds < 1:
             raise ValueError("Authentication rate-limit window must be positive")
-        for value in (
+        for limit_value in (
             self.auth_login_ip_limit,
             self.auth_login_email_limit,
             self.auth_register_ip_limit,
             self.auth_register_email_limit,
             self.password_hash_concurrency,
         ):
-            if value < 1:
+            if limit_value < 1:
                 raise ValueError("Authentication limits must be positive")
         return self
 
