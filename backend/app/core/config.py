@@ -80,8 +80,10 @@ class Settings(BaseSettings):
         if self.auth_rate_limit_window_seconds < 1:
             raise ValueError("Authentication rate-limit window must be positive")
         for value in (
-            self.auth_login_ip_limit, self.auth_login_email_limit,
-            self.auth_register_ip_limit, self.auth_register_email_limit,
+            self.auth_login_ip_limit,
+            self.auth_login_email_limit,
+            self.auth_register_ip_limit,
+            self.auth_register_email_limit,
             self.password_hash_concurrency,
         ):
             if value < 1:
