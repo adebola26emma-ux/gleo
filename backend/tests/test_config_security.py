@@ -74,7 +74,8 @@ def test_unset_environment_cannot_bypass_wildcard_cors(monkeypatch):
 def test_non_development_rejects_weak_database_passwords(password):
     with pytest.raises(ValidationError, match="strong password"):
         Settings(
-            _env_file=None, environment="production",
+            _env_file=None,
+            environment="production",
             database_url=f"postgresql+asyncpg://gleo:{password}@db:5432/gleo",
             redis_url="redis://:production-redis-password@redis:6379/0",
             rate_limit_hmac_secret=HMAC_SECRET,
@@ -92,9 +93,11 @@ def test_wildcard_cors_is_rejected_even_in_development():
 def test_non_development_requires_redis_password():
     with pytest.raises(ValidationError, match="REDIS_URL"):
         Settings(
-            _env_file=None, environment="test",
+            _env_file=None,
+            environment="test",
             database_url="postgresql+asyncpg://gleo:production-database-password@db:5432/gleo",
-            redis_url="redis://redis:6379/0", rate_limit_hmac_secret=HMAC_SECRET,
+            redis_url="redis://redis:6379/0",
+            rate_limit_hmac_secret=HMAC_SECRET,
             allowed_origins="http://localhost:5173",
         )
 
