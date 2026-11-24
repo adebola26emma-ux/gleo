@@ -152,16 +152,26 @@ def test_malformed_auth_body_still_consumes_ip_limit(monkeypatch):
 
 def test_identity_digest_uses_the_configured_hmac_secret():
     import hashlib
+
     identity = "victim@example.com"
     assert _digest(identity) != hashlib.sha256(identity.encode("utf-8")).hexdigest()
-    assert rate_limit_key("login", "email_ip", identity).startswith("gleo:auth-rate:login:email_ip:")
+    key = rate_limit_key("login", "email_ip", identity)
+    assert key.startswith("gleo:auth-rate:login:email_ip:")
 
 
 def test_auth_rate_limit_response_has_cors_and_exposes_retry_after(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
     with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
-        client.post("/api/v1/auth/login", headers={"Origin": "http://localhost:5173"}, json={"email": "cors-one@example.com", "password": "wrong-password"})
-        limited = client.post("/api/v1/auth/login", headers={"Origin": "http://localhost:5173"}, json={"email": "cors-two@example.com", "password": "wrong-password"})
+        client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "http://localhost:5173"},
+            json={"email": "cors-one@example.com", "password": "wrong-password"},
+        )
+        limited = client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "http://localhost:5173"},
+            json={"email": "cors-two@example.com", "password": "wrong-password"},
+        )
     assert limited.status_code == 429
     assert limited.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert "retry-after" in limited.headers["access-control-expose-headers"].lower()
@@ -171,8 +181,16 @@ def test_auth_rate_limit_response_has_cors_and_exposes_retry_after(monkeypatch):
 def test_rate_limit_response_does_not_reflect_untrusted_origin(monkeypatch):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
     with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
-        client.post("/api/v1/auth/login", headers={"Origin": "https://attacker.example"}, json={"email": "cors-bad-one@example.com", "password": "wrong-password"})
-        limited = client.post("/api/v1/auth/login", headers={"Origin": "https://attacker.example"}, json={"email": "cors-bad-two@example.com", "password": "wrong-password"})
+        client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "https://attacker.example"},
+            json={"email": "cors-bad-one@example.com", "password": "wrong-password"},
+        )
+        limited = client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "https://attacker.example"},
+            json={"email": "cors-bad-two@example.com", "password": "wrong-password"},
+        )
     assert limited.status_code == 429
     assert "access-control-allow-origin" not in limited.headers
 
@@ -181,11 +199,17 @@ def test_redis_failure_response_has_cors_for_allowed_origin():
     class BrokenRedis:
         async def eval(self, *args, **kwargs):
             raise ConnectionError("redis unavailable")
+
         async def aclose(self):
             return None
+
     with TestClient(app, client=(f"fd00::{uuid4()}", 1000)) as client:
         app.state.redis = BrokenRedis()
-        response = client.post("/api/v1/auth/login", headers={"Origin": "http://localhost:5173"}, json={"email": "cors-503@example.com", "password": "wrong-password"})
+        response = client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "http://localhost:5173"},
+            json={"email": "cors-503@example.com", "password": "wrong-password"},
+        )
     assert response.status_code == 503
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
 
