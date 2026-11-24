@@ -57,10 +57,20 @@ def test_unset_environment_cannot_bypass_wildcard_cors(monkeypatch):
         )
 
 
-@pytest.mark.parametrize("password", [
-    "gleo_dev_only", "gleo", "change_me_locally", "postgres",
-    "admin", "password", "changeme", "secret", "short",
-])
+@pytest.mark.parametrize(
+    "password",
+    [
+        "gleo_dev_only",
+        "gleo",
+        "change_me_locally",
+        "postgres",
+        "admin",
+        "password",
+        "changeme",
+        "secret",
+        "short",
+    ],
+)
 def test_non_development_rejects_weak_database_passwords(password):
     with pytest.raises(ValidationError, match="strong password"):
         Settings(
