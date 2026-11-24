@@ -9,6 +9,8 @@ services:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gleo} -d ${POSTGRES_DB:-gleo}"]
       interval: 5s
@@ -22,8 +24,10 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-gleo_redis_dev_only}
     ports:
       - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    networks:
+      - data
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=$REDIS_PASSWORD redis-cli ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -37,8 +41,15 @@ services:
       RATE_LIMIT_HMAC_SECRET: ${RATE_LIMIT_HMAC_SECRET:-gleo_dev_hmac_secret_only_change_me_32_chars}
       ALLOWED_ORIGINS: http://localhost:5173
       COOKIE_SECURE: "false"
+      AUTH_LOGIN_PAIR_LIMIT: ${AUTH_LOGIN_PAIR_LIMIT:-5}
+      AUTH_LOGIN_ACCOUNT_DELAY_THRESHOLD: ${AUTH_LOGIN_ACCOUNT_DELAY_THRESHOLD:-8}
+      AUTH_LOGIN_ACCOUNT_DELAY_BASE_MS: ${AUTH_LOGIN_ACCOUNT_DELAY_BASE_MS:-100}
+      AUTH_LOGIN_ACCOUNT_DELAY_MAX_MS: ${AUTH_LOGIN_ACCOUNT_DELAY_MAX_MS:-5000}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    networks:
+      - data
+      - frontend_api
     depends_on:
       db:
         condition: service_healthy
@@ -53,9 +64,16 @@ services:
       - frontend_node_modules:/workspace/node_modules
     command: sh -c "npm install && npm run dev"
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+    networks:
+      - frontend_api
     depends_on:
       - api
+
+networks:
+  data:
+    internal: true
+  frontend_api:
 
 volumes:
   postgres_data:
