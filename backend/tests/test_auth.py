@@ -133,7 +133,9 @@ def test_login_rejects_invalid_credentials(
 
 
 @pytest.mark.asyncio
-async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(client: TestClient, monkeypatch):
+async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(
+    client: TestClient, monkeypatch
+):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_login_email_limit", 1)
     email = "lockout-resistance@example.com"
