@@ -65,7 +65,11 @@ def client_ip(request: Request) -> str:
 
 
 def _digest(value: str) -> str:
-    return hmac.new(settings.rate_limit_hmac_secret.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(
+        settings.rate_limit_hmac_secret.encode("utf-8"),
+        value.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 async def check_limit(redis: Redis, key: str, limit: int) -> int | None:
