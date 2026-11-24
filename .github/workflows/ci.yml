@@ -48,6 +48,10 @@ jobs:
       COOKIE_SECURE: "true"
       AUTH_LOGIN_IP_LIMIT: 100
       AUTH_LOGIN_EMAIL_LIMIT: 100
+      AUTH_LOGIN_PAIR_LIMIT: 5
+      AUTH_LOGIN_ACCOUNT_DELAY_THRESHOLD: 8
+      AUTH_LOGIN_ACCOUNT_DELAY_BASE_MS: 100
+      AUTH_LOGIN_ACCOUNT_DELAY_MAX_MS: 5000
       AUTH_REGISTER_IP_LIMIT: 100
       AUTH_REGISTER_EMAIL_LIMIT: 100
     steps:
@@ -64,13 +68,39 @@ jobs:
       - run: mypy app
       - run: alembic upgrade head
       - run: alembic check
-      - run: pytest -s
-      - run: pytest -s  # Repeat against the same PostgreSQL and Redis services to verify isolation.
+      - name: Pytest run 1 of 5
+        run: pytest -s
+      - name: Pytest run 2 of 5
+        run: pytest -s
+      - name: Pytest run 3 of 5
+        run: pytest -s
+      - name: Pytest run 4 of 5
+        run: pytest -s
+      - name: Pytest run 5 of 5
+        run: pytest -s
       - run: docker compose -f ../docker-compose.yml config --quiet
       - run: docker build -t gleo-backend:ci .
       - name: Verify Compose PostgreSQL and authenticated Redis connectivity
         run: |
           POSTGRES_HOST_PORT=15432 REDIS_HOST_PORT=16379 docker compose -f ../docker-compose.yml up -d --build --wait --wait-timeout 120 db redis api
+          docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG'
+          if docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH=incorrect-password redis-cli ping | grep -qx PONG'; then
+            echo "Redis health/authentication probe unexpectedly accepted an incorrect password"
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import subprocess
+          config = json.loads(subprocess.check_output([
+              "docker", "compose", "-f", "../docker-compose.yml", "config", "--format", "json"
+          ]))
+          networks = {name: set(service.get("networks", {})) for name, service in config["services"].items()}
+          assert "data" in networks["db"] and "data" in networks["redis"]
+          assert "data" in networks["api"]
+          assert "data" not in networks["web"]
+          assert "frontend_api" in networks["api"] and "frontend_api" in networks["web"]
+          print("Compose network segmentation verified: web has no data-network membership")
+          PY
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://localhost:8000/health/ready; then
               exit 0
