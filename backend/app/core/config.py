@@ -39,7 +39,8 @@ class Settings(BaseSettings):
         if not self.cors_origins and environment != "development":
             raise ValueError("Non-development environments require explicit CORS origins")
         if not self.cookie_secure and (
-            environment != "development" or "environment" not in self.model_fields_set
+            environment != "development"
+            or "environment" not in self.model_fields_set
         ):
             raise ValueError("COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development")
         if self.session_ttl_hours < 1:
@@ -60,7 +61,9 @@ class Settings(BaseSettings):
                 "admin", "password", "changeme", "secret",
             }
             if len(database_password) < 16 or database_password.casefold() in weak_passwords:
-                raise ValueError("DATABASE_URL must use a strong password of at least 16 characters")
+                raise ValueError(
+                    "DATABASE_URL must use a strong password of at least 16 characters"
+                )
             if environment == "production":
                 redis_password = urlsplit(self.redis_url).password
                 if not redis_password or len(unquote(redis_password)) < 16:
