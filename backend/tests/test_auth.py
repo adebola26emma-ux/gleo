@@ -204,7 +204,12 @@ async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(
             "/api/v1/auth/login",
             json={"email": email, "password": "incorrect-password"},
         )
+        attacker_blocked = await attacker.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "incorrect-password"},
+        )
     assert failed.status_code == 401
+    assert attacker_blocked.status_code == 429
     legitimate = client.post(
         "/api/v1/auth/login",
         json={"email": email, "password": "a-secure-password-123"},
