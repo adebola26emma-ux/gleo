@@ -61,9 +61,10 @@ class Settings(BaseSettings):
             }
             if len(database_password) < 16 or database_password.casefold() in weak_passwords:
                 raise ValueError("DATABASE_URL must use a strong password of at least 16 characters")
-            redis_password = urlsplit(self.redis_url).password
-            if not redis_password or len(unquote(redis_password)) < 16:
-                raise ValueError("REDIS_URL must include a password of at least 16 characters")
+            if environment == "production":
+                redis_password = urlsplit(self.redis_url).password
+                if not redis_password or len(unquote(redis_password)) < 16:
+                    raise ValueError("REDIS_URL must include a password of at least 16 characters")
         if self.auth_rate_limit_window_seconds < 1:
             raise ValueError("Authentication rate-limit window must be positive")
         for value in (
