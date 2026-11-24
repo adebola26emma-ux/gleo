@@ -25,10 +25,7 @@ class MemoryRedis:
             if "PAIR_FAILURE_RESERVATION" in script:
                 key, now_ms, window_ms, limit, member = args
                 now = int(now_ms)
-                events = [
-                    item for item in self.events.get(key, [])
-                    if item[0] > now - int(window_ms)
-                ]
+                events = [item for item in self.events.get(key, []) if item[0] > now - int(window_ms)]
                 if len(events) >= int(limit):
                     retry = max(
                         1,
@@ -42,9 +39,7 @@ class MemoryRedis:
 
             if "RELEASE_PAIR_RESERVATION" in script:
                 key, member = args
-                self.events[key] = [
-                    item for item in self.events.get(key, []) if item[1] != member
-                ]
+                self.events[key] = [item for item in self.events.get(key, []) if item[1] != member]
                 return 1
 
             if "ACCOUNT_ABUSE_DELAY" in script:
@@ -62,10 +57,7 @@ class MemoryRedis:
 
             key, now_ms, window_ms, limit, member = args
             now = int(now_ms)
-            events = [
-                item for item in self.events.get(key, [])
-                if item[0] > now - int(window_ms)
-            ]
+            events = [item for item in self.events.get(key, []) if item[0] > now - int(window_ms)]
             if len(events) >= int(limit):
                 retry = max(
                     1,
