@@ -1,6 +1,7 @@
 import asyncio
 import threading
 import time
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -101,7 +102,7 @@ def client(tmp_path):
 
     app.dependency_overrides[get_db] = override_get_db
     try:
-        with TestClient(app, base_url="https://testserver") as test_client:
+        with TestClient(\n            app,\n            base_url="https://testserver",\n            client=(f"198.51.100.{uuid4().int % 250 + 1}", 1000),\n        ) as test_client:
             app.state.redis = MemoryRedis()
             yield test_client
     finally:
@@ -184,7 +185,7 @@ async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(
 ):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
     monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
-    email = "lockout-resistance@example.com"
+    email = f"lockout-resistance-{uuid4()}@example.com"
     registered = client.post(
         "/api/v1/auth/register",
         json={"email": email, "password": "a-secure-password-123"},
@@ -318,7 +319,7 @@ async def test_distributed_login_attempts_trigger_account_wide_progressive_delay
     monkeypatch.setattr(settings, "auth_login_account_delay_base_ms", 1)
     monkeypatch.setattr(settings, "auth_login_account_delay_max_ms", 4)
 
-    email = "distributed-pressure@example.com"
+    email = f"distributed-pressure-{uuid4()}@example.com"
     registered = client.post(
         "/api/v1/auth/register",
         json={"email": email, "password": "a-secure-password-123"},
