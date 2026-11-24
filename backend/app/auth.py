@@ -150,9 +150,12 @@ async def login(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
     email = str(payload.email).strip().lower()
-    await enforce_email_limit(request, email, "login")
     user = await db.scalar(select(User).where(User.email == email))
-    if user is None or not await verify_password(payload.password, user.password_hash):
+    password_valid = user is not None and await verify_password(payload.password, user.password_hash)
+    if not password_valid:
+        # Only failed authentication attempts consume the global email budget.
+        # A correct password is never blocked by someone else's guesses.
+        await enforce_email_limit(request, email, "login")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
