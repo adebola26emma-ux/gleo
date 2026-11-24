@@ -1,5 +1,6 @@
+import ipaddress
 from functools import lru_cache
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -7,10 +8,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "Gleo API"
-    environment: str = "development"
+    environment: str = "production"
     api_v1_prefix: str = "/api/v1"
     database_url: str = "postgresql+asyncpg://gleo:gleo@localhost:5432/gleo"
     redis_url: str = "redis://localhost:6379/0"
+    rate_limit_hmac_secret: str = ""
     session_cookie_name: str = "gleo_session"
     session_ttl_hours: int = 24
     cookie_secure: bool = True
@@ -31,31 +33,42 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_configuration(self) -> "Settings":
+        environment = self.environment.strip().lower()
+        if "*" in self.cors_origins:
+            raise ValueError("Wildcard CORS origins are incompatible with credentialed CORS")
+        if not self.cors_origins and environment != "development":
+            raise ValueError("Non-development environments require explicit CORS origins")
         if not self.cookie_secure and (
-            self.environment.lower() != "development" or "environment" not in self.model_fields_set
+            environment != "development" or "environment" not in self.model_fields_set
         ):
-            raise ValueError(
-                "COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development"
-            )
-        if self.environment.lower() != "development":
-            if not self.cors_origins or "*" in self.cors_origins:
-                raise ValueError("Non-development environments require explicit CORS origins")
-            parsed = urlsplit(self.database_url)
-            if not parsed.password or parsed.password.lower() in {
-                "gleo",
-                "password",
-                "changeme",
-                "change_me_locally",
-                "default",
-            }:
-                raise ValueError("DATABASE_URL must use a non-placeholder password")
+            raise ValueError("COOKIE_SECURE=false requires explicitly setting ENVIRONMENT=development")
+        if self.session_ttl_hours < 1:
+            raise ValueError("SESSION_TTL_HOURS must be at least 1")
+        try:
+            for value in self.trusted_proxy_cidrs.split(","):
+                value = value.strip()
+                if value:
+                    ipaddress.ip_network(value, strict=False)
+        except ValueError as exc:
+            raise ValueError("TRUSTED_PROXY_CIDRS must contain valid CIDR entries") from exc
+        if len(self.rate_limit_hmac_secret) < 32:
+            raise ValueError("RATE_LIMIT_HMAC_SECRET must contain at least 32 characters")
+        if environment != "development":
+            database_password = unquote(urlsplit(self.database_url).password or "")
+            weak_passwords = {
+                "gleo_dev_only", "gleo", "change_me_locally", "postgres",
+                "admin", "password", "changeme", "secret",
+            }
+            if len(database_password) < 16 or database_password.casefold() in weak_passwords:
+                raise ValueError("DATABASE_URL must use a strong password of at least 16 characters")
+            redis_password = urlsplit(self.redis_url).password
+            if not redis_password or len(unquote(redis_password)) < 16:
+                raise ValueError("REDIS_URL must include a password of at least 16 characters")
         if self.auth_rate_limit_window_seconds < 1:
             raise ValueError("Authentication rate-limit window must be positive")
         for value in (
-            self.auth_login_ip_limit,
-            self.auth_login_email_limit,
-            self.auth_register_ip_limit,
-            self.auth_register_email_limit,
+            self.auth_login_ip_limit, self.auth_login_email_limit,
+            self.auth_register_ip_limit, self.auth_register_email_limit,
             self.password_hash_concurrency,
         ):
             if value < 1:
