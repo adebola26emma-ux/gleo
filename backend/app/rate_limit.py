@@ -32,6 +32,7 @@ return {1, math.ceil(window / 1000)}
 # PAIR_FAILURE_RESERVATION: atomically reserve a pre-verification slot. Failed
 # verification leaves the reservation until expiry; successful verification removes it.
 _PAIR_FAILURE_RESERVATION_SCRIPT = """
+-- PAIR_FAILURE_RESERVATION
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
@@ -50,6 +51,7 @@ return {1, 0}
 """
 
 _RELEASE_PAIR_RESERVATION_SCRIPT = """
+-- RELEASE_PAIR_RESERVATION
 redis.call('ZREM', KEYS[1], ARGV[1])
 return 1
 """
@@ -57,6 +59,7 @@ return 1
 # ACCOUNT_ABUSE_DELAY: all attempts for one normalized account share a pressure
 # counter. It never rejects or extends a lockout; it returns a capped delay.
 _ACCOUNT_ABUSE_DELAY_SCRIPT = """
+-- ACCOUNT_ABUSE_DELAY
 local key = KEYS[1]
 local window = tonumber(ARGV[1])
 local threshold = tonumber(ARGV[2])
@@ -75,6 +78,7 @@ return math.min(delay, max_delay)
 """
 
 _RESET_ACCOUNT_ABUSE_SCRIPT = """
+-- RESET_ACCOUNT_ABUSE
 redis.call('DEL', KEYS[1])
 return 1
 """
