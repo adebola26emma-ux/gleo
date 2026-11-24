@@ -8,7 +8,15 @@ from redis.asyncio import Redis
 
 from app.core.config import settings
 from app.main import app
-from app.rate_limit import (\n    _digest,\n    account_abuse_delay,\n    check_limit,\n    client_ip,\n    rate_limit_key,\n    reserve_login_pair,\n    reset_account_abuse,\n)
+from app.rate_limit import (
+    _digest,
+    account_abuse_delay,
+    check_limit,
+    client_ip,
+    rate_limit_key,
+    reserve_login_pair,
+    reset_account_abuse,
+)
 
 
 @pytest.mark.asyncio
