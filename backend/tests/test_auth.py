@@ -15,18 +15,64 @@ from app.main import app
 
 class MemoryRedis:
     def __init__(self):
-        self.events: dict[str, list[float]] = {}
+        self.events: dict[str, list[tuple[float, str]]] = {}
+        self.counters: dict[str, int] = {}
         self.lock = threading.Lock()
 
-    async def eval(self, script, key_count, key, now_ms, window_ms, limit, member):
-        now = int(now_ms)
+    async def eval(self, script, key_count, *args):
         with self.lock:
-            events = [score for score in self.events.get(key, []) if score > now - int(window_ms)]
+            if "PAIR_FAILURE_RESERVATION" in script:
+                key, now_ms, window_ms, limit, member = args
+                now = int(now_ms)
+                events = [
+                    item for item in self.events.get(key, [])
+                    if item[0] > now - int(window_ms)
+                ]
+                if len(events) >= int(limit):
+                    retry = max(
+                        1,
+                        int((events[0][0] + int(window_ms) - now + 999) / 1000),
+                    )
+                    self.events[key] = events
+                    return [0, retry]
+                events.append((now, member))
+                self.events[key] = events
+                return [1, 0]
+
+            if "RELEASE_PAIR_RESERVATION" in script:
+                key, member = args
+                self.events[key] = [
+                    item for item in self.events.get(key, []) if item[1] != member
+                ]
+                return 1
+
+            if "ACCOUNT_ABUSE_DELAY" in script:
+                key, window, threshold, base_delay, max_delay = args
+                count = self.counters.get(key, 0) + 1
+                self.counters[key] = count
+                if count <= int(threshold):
+                    return 0
+                exponent = min(count - int(threshold) - 1, 16)
+                return min(int(base_delay) * (2**exponent), int(max_delay))
+
+            if "RESET_ACCOUNT_ABUSE" in script:
+                self.counters.pop(args[0], None)
+                return 1
+
+            key, now_ms, window_ms, limit, member = args
+            now = int(now_ms)
+            events = [
+                item for item in self.events.get(key, [])
+                if item[0] > now - int(window_ms)
+            ]
             if len(events) >= int(limit):
-                retry = max(1, int((events[0] + int(window_ms) - now + 999) / 1000))
+                retry = max(
+                    1,
+                    int((events[0][0] + int(window_ms) - now + 999) / 1000),
+                )
                 self.events[key] = events
                 return [0, retry]
-            events.append(now)
+            events.append((now, member))
             self.events[key] = events
             return [1, max(1, int(window_ms) // 1000)]
 
@@ -137,7 +183,7 @@ async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(
     client: TestClient, monkeypatch
 ):
     monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
-    monkeypatch.setattr(settings, "auth_login_email_limit", 1)
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
     email = "lockout-resistance@example.com"
     registered = client.post(
         "/api/v1/auth/register",
@@ -159,6 +205,140 @@ async def test_failed_login_limit_from_another_ip_cannot_block_valid_user_login(
         json={"email": email, "password": "a-secure-password-123"},
     )
     assert legitimate.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_exhausted_pair_budget_prevents_additional_argon2_verification(
+    client: TestClient, monkeypatch
+):
+    from app import auth
+
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"email": "pair-budget@example.com", "password": "a-secure-password-123"},
+    )
+    assert registered.status_code == 201
+    client.cookies.clear()
+
+    calls = []
+    original_verify = auth.password_hash.verify
+
+    def counted_verify(password: str, encoded_hash: str) -> bool:
+        calls.append(password)
+        return original_verify(password, encoded_hash)
+
+    monkeypatch.setattr(auth.password_hash, "verify", counted_verify)
+    first = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pair-budget@example.com", "password": "incorrect-password"},
+    )
+    second = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pair-budget@example.com", "password": "incorrect-password"},
+    )
+    assert first.status_code == 401
+    assert second.status_code == 429
+    assert int(second.headers["retry-after"]) >= 1
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_exhausted_ip_budget_prevents_argon2_verification(
+    client: TestClient, monkeypatch
+):
+    from app import auth
+
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 1)
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 10)
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"email": "ip-budget@example.com", "password": "a-secure-password-123"},
+    )
+    assert registered.status_code == 201
+    client.cookies.clear()
+
+    calls = []
+    original_verify = auth.password_hash.verify
+
+    def counted_verify(password: str, encoded_hash: str) -> bool:
+        calls.append(password)
+        return original_verify(password, encoded_hash)
+
+    monkeypatch.setattr(auth.password_hash, "verify", counted_verify)
+    first = client.post(
+        "/api/v1/auth/login",
+        json={"email": "ip-budget@example.com", "password": "incorrect-password"},
+    )
+    second = client.post(
+        "/api/v1/auth/login",
+        json={"email": "another-account@example.com", "password": "incorrect-password"},
+    )
+    assert first.status_code == 401
+    assert second.status_code == 429
+    assert len(calls) == 1
+
+
+def test_successful_login_does_not_consume_pair_failure_allowance(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 1)
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"email": "success-budget@example.com", "password": "a-secure-password-123"},
+    )
+    assert registered.status_code == 201
+    client.cookies.clear()
+
+    success = client.post(
+        "/api/v1/auth/login",
+        json={"email": "success-budget@example.com", "password": "a-secure-password-123"},
+    )
+    client.cookies.clear()
+    failure = client.post(
+        "/api/v1/auth/login",
+        json={"email": "success-budget@example.com", "password": "incorrect-password"},
+    )
+    assert success.status_code == 200
+    assert failure.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_distributed_login_attempts_trigger_account_wide_progressive_delay(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 100)
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 10)
+    monkeypatch.setattr(settings, "auth_login_account_delay_threshold", 1)
+    monkeypatch.setattr(settings, "auth_login_account_delay_base_ms", 1)
+    monkeypatch.setattr(settings, "auth_login_account_delay_max_ms", 4)
+
+    email = "distributed-pressure@example.com"
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "a-secure-password-123"},
+    )
+    assert registered.status_code == 201
+    client.cookies.clear()
+
+    statuses = []
+    for address in ("198.51.100.21", "198.51.100.22", "198.51.100.23"):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=(address, 1000)),
+            base_url="https://testserver",
+        ) as attacker:
+            response = await attacker.post(
+                "/api/v1/auth/login",
+                json={"email": email, "password": "incorrect-password"},
+            )
+            statuses.append(response.status_code)
+
+    from app.rate_limit import rate_limit_key
+
+    pressure_key = rate_limit_key("login", "account_pressure", email)
+    assert statuses == [401, 401, 401]
+    assert app.state.redis.counters[pressure_key] == 3
 
 
 def test_session_restoration_returns_authenticated_user(client: TestClient) -> None:
