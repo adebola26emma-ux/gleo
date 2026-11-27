@@ -318,6 +318,7 @@ def test_redis_failure_fails_closed():
         )
     assert response.status_code == 503
 
+
 def test_ipv4_mapped_ipv6_addresses_keep_distinct_ipv4_identities():
     first = client_ip(make_request("::ffff:192.0.2.10", []))
     same = client_ip(make_request("::ffff:192.0.2.10", []))
