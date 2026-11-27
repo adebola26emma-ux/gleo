@@ -361,4 +361,3 @@ def test_trusted_proxy_mapped_ipv4_clients_keep_individual_rate_limit_buckets(mo
     # Six independent IPv4 clients each get their own budget. In particular,
     # client four must not inherit a shared ::/64 bucket exhausted by clients 1-3.
     assert [response.status_code for response in responses] == [401] * 6
-
