@@ -317,3 +317,47 @@ def test_redis_failure_fails_closed():
             json={"email": "blocked@example.com", "password": "wrong-password"},
         )
     assert response.status_code == 503
+
+def test_ipv4_mapped_ipv6_addresses_keep_distinct_ipv4_identities():
+    first = client_ip(make_request("::ffff:192.0.2.10", []))
+    same = client_ip(make_request("::ffff:192.0.2.10", []))
+    second = client_ip(make_request("::ffff:198.51.100.20", []))
+
+    assert first == "192.0.2.10"
+    assert same == first
+    assert second == "198.51.100.20"
+    assert second != first
+    assert rate_limit_key("login", "ip", first) != rate_limit_key("login", "ip", second)
+
+
+def test_trusted_proxy_mapped_ipv4_clients_keep_individual_rate_limit_buckets(monkeypatch):
+    monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8")
+    monkeypatch.setattr(settings, "auth_login_ip_limit", 3)
+    monkeypatch.setattr(settings, "auth_login_pair_limit", 100)
+
+    mapped_clients = [f"::ffff:192.0.2.{host}" for host in range(1, 7)]
+    responses = []
+    for mapped_ip in mapped_clients:
+        request = make_request(
+            "10.0.0.5",
+            [(b"x-forwarded-for", mapped_ip.encode("ascii"))],
+        )
+        assert client_ip(request) == mapped_ip.split("::ffff:", maxsplit=1)[1]
+
+    with TestClient(app, client=("10.0.0.5", 1000)) as client:
+        for index, mapped_ip in enumerate(mapped_clients, start=1):
+            responses.append(
+                client.post(
+                    "/api/v1/auth/login",
+                    headers={"X-Forwarded-For": mapped_ip},
+                    json={
+                        "email": f"mapped-client-{index}-{uuid4()}@example.com",
+                        "password": "wrong-password",
+                    },
+                )
+            )
+
+    # Six independent IPv4 clients each get their own budget. In particular,
+    # client four must not inherit a shared ::/64 bucket exhausted by clients 1-3.
+    assert [response.status_code for response in responses] == [401] * 6
+
