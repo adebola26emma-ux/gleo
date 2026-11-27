@@ -331,33 +331,32 @@ def test_ipv4_mapped_ipv6_addresses_keep_distinct_ipv4_identities():
     assert rate_limit_key("login", "ip", first) != rate_limit_key("login", "ip", second)
 
 
-def test_trusted_proxy_mapped_ipv4_clients_keep_individual_rate_limit_buckets(monkeypatch):
+@pytest.mark.asyncio
+async def test_trusted_proxy_mapped_ipv4_clients_keep_individual_rate_limit_buckets(monkeypatch):
     monkeypatch.setattr(settings, "trusted_proxy_cidrs", "10.0.0.0/8")
-    monkeypatch.setattr(settings, "auth_login_ip_limit", 3)
-    monkeypatch.setattr(settings, "auth_login_pair_limit", 100)
-
-    mapped_clients = [f"::ffff:192.0.2.{host}" for host in range(1, 7)]
-    responses = []
-    for mapped_ip in mapped_clients:
-        request = make_request(
-            "10.0.0.5",
-            [(b"x-forwarded-for", mapped_ip.encode("ascii"))],
-        )
-        assert client_ip(request) == mapped_ip.split("::ffff:", maxsplit=1)[1]
-
-    with TestClient(app, client=("10.0.0.5", 1000)) as client:
-        for index, mapped_ip in enumerate(mapped_clients, start=1):
-            responses.append(
-                client.post(
-                    "/api/v1/auth/login",
-                    headers={"X-Forwarded-For": mapped_ip},
-                    json={
-                        "email": f"mapped-client-{index}-{uuid4()}@example.com",
-                        "password": "wrong-password",
-                    },
-                )
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    keys = []
+    try:
+        mapped_clients = [f"::ffff:192.0.2.{host}" for host in range(1, 7)]
+        for mapped_ip in mapped_clients:
+            request = make_request(
+                "10.0.0.5",
+                [(b"x-forwarded-for", mapped_ip.encode("ascii"))],
             )
+            identity = client_ip(request)
+            assert identity == mapped_ip.split("::ffff:", maxsplit=1)[1]
+            key = rate_limit_key("login", "ip", identity)
+            keys.append(key)
 
-    # Six independent IPv4 clients each get their own budget. In particular,
-    # client four must not inherit a shared ::/64 bucket exhausted by clients 1-3.
-    assert [response.status_code for response in responses] == [401] * 6
+            # Three requests consume this mapped IPv4 client's own bucket.
+            for _ in range(3):
+                assert await check_limit(redis, key, 3) is None
+
+            # The fourth request is blocked only for this same IPv4 identity.
+            assert await check_limit(redis, key, 3) is not None
+
+        assert len(set(keys)) == 6
+    finally:
+        if keys:
+            await redis.delete(*keys)
+        await redis.aclose()
