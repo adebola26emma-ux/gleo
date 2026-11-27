@@ -95,6 +95,11 @@ def _trusted_networks() -> Sequence[ipaddress.IPv4Network | ipaddress.IPv6Networ
 
 def _ip_rate_limit_identity(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
     if isinstance(address, ipaddress.IPv6Address):
+        # Dual-stack listeners and proxies may represent IPv4 clients as
+        # ::ffff:a.b.c.d. Normalize those to their actual IPv4 identity before
+        # applying the IPv6 /64 aggregation policy.
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
         return str(ipaddress.ip_network(f"{address}/64", strict=False))
     return str(address)
 
