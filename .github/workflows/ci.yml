@@ -6,12 +6,53 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gleo_test
+          POSTGRES_USER: gleo
+          POSTGRES_PASSWORD: gleo_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gleo -d gleo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+asyncpg://gleo:gleo_test_password@localhost:5432/gleo_test
+      REDIS_URL: redis://localhost:6379/0
+      RATE_LIMIT_HMAC_SECRET: gleo_ci_hmac_secret_change_me_32_chars_minimum
+      ALLOWED_ORIGINS: http://localhost:5173
+      COOKIE_SECURE: "true"
+      AUTH_LOGIN_IP_LIMIT: 100
+      AUTH_LOGIN_PAIR_LIMIT: 5
+      AUTH_LOGIN_ACCOUNT_DELAY_THRESHOLD: 8
+      AUTH_LOGIN_ACCOUNT_DELAY_BASE_MS: 100
+      AUTH_LOGIN_ACCOUNT_DELAY_MAX_MS: 5000
+      AUTH_REGISTER_IP_LIMIT: 100
+      AUTH_REGISTER_EMAIL_LIMIT: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,10 +63,64 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
       - run: ruff check app tests migrations
-      - run: pytest
-
+      - run: ruff format --check app tests migrations
+      - run: mypy app
+      - run: alembic upgrade head
+      - run: alembic check
+      - name: Pytest run 1 of 5
+        run: pytest -s
+      - name: Pytest run 2 of 5
+        run: pytest -s
+      - name: Pytest run 3 of 5
+        run: pytest -s
+      - name: Pytest run 4 of 5
+        run: pytest -s
+      - name: Pytest run 5 of 5
+        run: pytest -s
+      - run: docker compose -f ../docker-compose.yml config --quiet
+      - run: docker build -t gleo-backend:ci .
+      - name: Verify full Compose startup, Redis authentication and network isolation
+        run: |
+          if ! POSTGRES_HOST_PORT=15432 REDIS_HOST_PORT=16379 docker compose -f ../docker-compose.yml up -d --build --wait --wait-timeout 180 db redis api web; then
+            docker compose -f ../docker-compose.yml logs api db redis web
+            exit 1
+          fi
+          docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG'
+          docker compose -f ../docker-compose.yml exec -T web node -e 'const dns=require("node:dns").promises;(async()=>{for(const host of ["db","redis"]){try{await dns.lookup(host);throw new Error(host+" unexpectedly resolves from web")}catch(error){if(error.code!=="ENOTFOUND"&&error.code!=="EAI_AGAIN")throw error}}const response=await fetch("http://api:8000/health/ready");if(!response.ok)throw new Error("web cannot reach API readiness endpoint")})().catch(error=>{console.error(error);process.exit(1)})'
+          if docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH=incorrect-password redis-cli ping | grep -qx PONG'; then
+            echo "Redis health/authentication probe unexpectedly accepted an incorrect password"
+            exit 1
+          fi
+          if docker compose -f ../docker-compose.yml exec -T redis sh -c 'REDISCLI_AUTH= redis-cli ping | grep -qx PONG'; then
+            echo "Redis health/authentication probe unexpectedly accepted a missing password"
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          import subprocess
+          config = json.loads(subprocess.check_output([
+              "docker", "compose", "-f", "../docker-compose.yml", "config", "--format", "json"
+          ]))
+          networks = {name: set(service.get("networks", {})) for name, service in config["services"].items()}
+          assert "data" in networks["db"] and "data" in networks["redis"]
+          assert "data" in networks["api"]
+          assert "data" not in networks["web"]
+          assert "frontend_api" in networks["api"] and "frontend_api" in networks["web"]
+          print("Compose network segmentation verified: web has no data-network membership")
+          PY
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health/ready; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f ../docker-compose.yml logs api db redis
+          exit 1
+      - if: always()
+        run: docker compose -f ../docker-compose.yml down --volumes
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
