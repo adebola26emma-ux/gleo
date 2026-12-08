@@ -6,9 +6,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-gleo}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gleo_dev_only}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gleo} -d ${POSTGRES_DB:-gleo}"]
       interval: 5s
@@ -17,10 +19,23 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Write the ACL into the container's ephemeral filesystem so the password
+    # is not exposed in redis-server's process arguments.
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf '%s\n' "user default reset on >$$REDIS_PASSWORD ~* &* +@all" > /tmp/redis-users.acl &&
+        exec redis-server --aclfile /tmp/redis-users.acl
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-gleo_redis_dev_only}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    networks:
+      - data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -28,17 +43,32 @@ services:
   api:
     build: ./backend
     environment:
+      ENVIRONMENT: development
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gleo}:${POSTGRES_PASSWORD:-gleo_dev_only}@db:5432/${POSTGRES_DB:-gleo}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD:-gleo_redis_dev_only}@redis:6379/0
+      RATE_LIMIT_HMAC_SECRET: ${RATE_LIMIT_HMAC_SECRET:-gleo_dev_hmac_secret_only_change_me_32_chars}
       ALLOWED_ORIGINS: http://localhost:5173
       COOKIE_SECURE: "false"
+      AUTH_LOGIN_PAIR_LIMIT: ${AUTH_LOGIN_PAIR_LIMIT:-5}
+      AUTH_LOGIN_ACCOUNT_DELAY_THRESHOLD: ${AUTH_LOGIN_ACCOUNT_DELAY_THRESHOLD:-8}
+      AUTH_LOGIN_ACCOUNT_DELAY_BASE_MS: ${AUTH_LOGIN_ACCOUNT_DELAY_BASE_MS:-100}
+      AUTH_LOGIN_ACCOUNT_DELAY_MAX_MS: ${AUTH_LOGIN_ACCOUNT_DELAY_MAX_MS:-5000}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    networks:
+      - data
+      - frontend_api
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=2)\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   web:
     image: node:22-alpine
@@ -48,9 +78,23 @@ services:
       - frontend_node_modules:/workspace/node_modules
     command: sh -c "npm install && npm run dev"
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+    networks:
+      - frontend_api
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+networks:
+  data:
+    internal: true
+  frontend_api:
 
 volumes:
   postgres_data:
